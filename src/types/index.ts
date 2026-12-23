@@ -51,7 +51,7 @@ export interface GameState {
 }
 
 export interface GameLogEntry {
-  emoji: string;
+  icon: string;
   message: string;
   type: 'dice' | 'move' | 'purchase' | 'rent' | 'tax' | 'jail' | 'card' | 'trade' | 'build' | 'mortgage' | 'bankrupt' | 'victory' | 'info' | 'turn' | 'go-bonus';
   turn: number;

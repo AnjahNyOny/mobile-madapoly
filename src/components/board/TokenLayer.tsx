@@ -1,7 +1,9 @@
+import { Icon } from '../ui/Icon';
 import React, { useEffect, useRef, useCallback } from 'react';
-import { StyleSheet, View, Text, Image } from 'react-native';
+import { StyleSheet, View, Image } from 'react-native';
 import Animated, {
   useSharedValue,
+  useAnimatedReaction,
   useAnimatedStyle,
   withTiming,
   withSpring,
@@ -10,12 +12,11 @@ import Animated, {
   Easing,
 } from 'react-native-reanimated';
 import { TOKEN_IMAGES } from '../../constants/tokens';
-import { playerColor, playerTextColor } from '../../constants/players';
+import { playerColor } from '../../constants/players';
 import { speedFactor } from '../../utils/gameSpeed';
 import { useGameStore } from '../../store/useGameStore';
 import { getTileCenter } from '../../utils/mathHelpers';
-import { COLORS } from '../../styles/theme';
-import { CameraController } from '../../utils/CameraController';
+import { cameraFocus } from '../../utils/camera';
 import { playSound } from '../../utils/soundEffects';
 
 // Helpers appelés depuis les callbacks Reanimated (doivent être stables)
@@ -24,12 +25,13 @@ const playLastReboundSound = () => playSound('last-rebound');
 const playDepartSound = () => playSound('depart');
 
 // ─── CONFIGURATION ───
-const TOKEN_SIZE = 28;
+const TOKEN_SIZE = 32;
+const HOP = 13;                // hauteur du saut entre deux cases
 // Durées à vitesse normale, multipliées par speedFactor()
-const PRE_MOVE = 750;          // laisse les dés s'arrêter (DICE_ROLL_MS) et le total se lire
+const PRE_MOVE = 950;          // laisse les dés s'arrêter (DICE_ROLL_MS) et le total se lire
 const PRE_MOVE_CARD = 2200;    // laisse le temps de lire la carte qui déplace le pion
 const STEP = 230;              // par case
-const STEP_EASING = Easing.out(Easing.quad);
+const STEP_EASING = Easing.inOut(Easing.quad);
 const FINAL_SPRING = { damping: 8, stiffness: 160, mass: 0.6 }; // bouncy landing
 const LEVITATE = 600;          // vol direct (carte, prison)
 const MAX_ANIMATED_STEPS = 12; // beyond this, levitate directly (avoid very long animations)
@@ -37,7 +39,6 @@ const MAX_ANIMATED_STEPS = 12; // beyond this, levitate directly (avoid very lon
 // ─── PLAYER TOKEN COMPONENT ───
 interface PlayerTokenProps {
   playerId: string;
-  playerName: string;
   avatar: string;
   isBot: boolean;
   position: number;
@@ -60,7 +61,6 @@ function buildPath(from: number, to: number): number[] {
 
 const PlayerToken = React.memo(({ 
   playerId,
-  playerName,
   avatar,
   isBot,
   position,
@@ -77,15 +77,27 @@ const PlayerToken = React.memo(({
 
   // Small offset so multiple tokens on the same tile don't overlap
   const cols = playerCount > 4 ? 3 : 2;
-  const spread = ((cols - 1) * 16) / 2;
-  const offsetX = (playerIndex % cols) * 16 - spread;
-  const offsetY = Math.floor(playerIndex / cols) * 16 - spread;
+  const spread = ((cols - 1) * 18) / 2;
+  const offsetX = (playerIndex % cols) * 18 - spread;
+  const offsetY = Math.floor(playerIndex / cols) * 18 - spread;
 
   // Initial position
   const initialCenter = getTileCenter(position);
   const animX = useSharedValue(initialCenter.x + offsetX);
   const animY = useSharedValue(initialCenter.y + offsetY);
   const animScale = useSharedValue(1);
+  const hop = useSharedValue(0);
+
+  // La caméra suit le pion actif image par image
+  useAnimatedReaction(
+    () => ({ x: animX.value, y: animY.value }),
+    ({ x, y }) => {
+      if (!isCurrentPlayer) return;
+      cameraFocus.x.value = x;
+      cameraFocus.y.value = y;
+    },
+    [isCurrentPlayer],
+  );
 
   // Guard against double endAnimation call (withSpring callback + safety timeout)
   const animationEnded = useRef(false);
@@ -135,15 +147,13 @@ const PlayerToken = React.memo(({
     if (path.length === 0 || path.length > MAX_ANIMATED_STEPS) {
       // ── TELEPORT / LEVITATION ARC ──
       const midY = Math.min(animY.value, targetY) - 60;
-      // Pan camera after delay to destination
-      const panToTarget = () => CameraController.panTo(position);
       animScale.value = withSequence(
         withTiming(1, { duration: PRE_MOVE_DELAY }),
         withTiming(1.35, { duration: LEVITATE_DURATION * 0.4, easing: Easing.out(Easing.quad) }),
         withTiming(1, { duration: LEVITATE_DURATION * 0.6, easing: Easing.in(Easing.quad) }),
       );
       animX.value = withSequence(
-        withTiming(animX.value, { duration: PRE_MOVE_DELAY }, () => { runOnJS(panToTarget)(); }),
+        withTiming(animX.value, { duration: PRE_MOVE_DELAY }),
         withTiming(targetX, { duration: LEVITATE_DURATION, easing: Easing.inOut(Easing.quad) }),
       );
       animY.value = withSequence(
@@ -164,9 +174,6 @@ const PlayerToken = React.memo(({
       return { x: c.x + offsetX, y: c.y + offsetY };
     });
 
-    // Build per-step camera pan callbacks
-    const panFns = path.map(stepPos => () => CameraController.panTo(stepPos));
-
     // Scale: hold during delay, then bounce on last step
     animScale.value = withSequence(
       withTiming(1, { duration: PRE_MOVE_DELAY + (stepTargets.length - 1) * STEP_DURATION }),
@@ -174,14 +181,22 @@ const PlayerToken = React.memo(({
       withSpring(1, { damping: 7, stiffness: 250 }),
     );
 
-    // X: pause then step-by-step, pan camera on each step via callback
+    // Petit saut entre deux cases
+    hop.value = withSequence(
+      withTiming(0, { duration: PRE_MOVE_DELAY }),
+      ...stepTargets.flatMap(() => [
+        withTiming(-HOP, { duration: STEP_DURATION / 2, easing: Easing.out(Easing.quad) }),
+        withTiming(0, { duration: STEP_DURATION / 2, easing: Easing.in(Easing.quad) }),
+      ]),
+    );
+
+    // X : pause puis case par case, avec un son à chaque case
     const xSeq = [
       withTiming(animX.value, { duration: PRE_MOVE_DELAY }),
       ...stepTargets.map((t, i) => {
         const isLast = i === stepTargets.length - 1;
         const isGoTile = path[i] === 0;
         return withTiming(t.x, { duration: STEP_DURATION, easing: STEP_EASING }, () => {
-          runOnJS(panFns[i])();
           runOnJS(isLast ? playLastReboundSound : playReboundSound)();
           if (isGoTile) {
             runOnJS(playDepartSound)();
@@ -214,7 +229,7 @@ const PlayerToken = React.memo(({
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
       { translateX: animX.value - TOKEN_SIZE / 2 },
-      { translateY: animY.value - TOKEN_SIZE / 2 },
+      { translateY: animY.value + hop.value - TOKEN_SIZE / 2 },
       { scale: animScale.value },
     ],
   }));
@@ -232,16 +247,10 @@ const PlayerToken = React.memo(({
         {tokenImg ? (
           <Image source={tokenImg} style={styles.tokenImg} />
         ) : (
-          <Text style={styles.tokenEmoji}>{avatar || (isBot ? '🤖' : '👤')}</Text>
+          <Icon name={isBot ? 'robot' : 'account'} size={18} />
         )}
       </View>
 
-      {/* Player initial label */}
-      <View style={[styles.tokenLabel, { backgroundColor: color }]}>
-        <Text style={[styles.tokenLabelText, { color: playerTextColor(playerIndex) }]}>
-          {playerName ? playerName.charAt(0).toUpperCase() : '?'}
-        </Text>
-      </View>
     </Animated.View>
   );
 });
@@ -259,7 +268,6 @@ export const TokenLayer = () => {
         <PlayerToken
           key={player.id}
           playerId={player.id}
-          playerName={player.name}
           avatar={player.avatar}
           isBot={player.isBot}
           position={player.position}
@@ -282,7 +290,7 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     width: TOKEN_SIZE,
-    height: TOKEN_SIZE + 10, // Extra space for label
+    height: TOKEN_SIZE,
     alignItems: 'center',
     zIndex: 50,
   },
@@ -312,27 +320,11 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 8,
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.3)',
-  },
-  tokenEmoji: {
-    fontSize: 14,
+    borderColor: '#FFF8EA',
   },
   tokenImg: {
     width: TOKEN_SIZE - 6,
     height: TOKEN_SIZE - 6,
     resizeMode: 'contain',
-  },
-  tokenLabel: {
-    marginTop: 1,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    borderRadius: 4,
-    minWidth: 14,
-    alignItems: 'center',
-  },
-  tokenLabelText: {
-    color: '#FFFFFF',
-    fontSize: 7,
-    fontFamily: 'Inter_700Bold',
   },
 });

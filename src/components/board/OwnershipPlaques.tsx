@@ -206,8 +206,8 @@ const styles = StyleSheet.create({
   },
   plaqueText: {
     color: '#FFF',
-    fontSize: 8,
-    fontFamily: 'Inter_900Black',
+    fontSize: 9,
+    fontFamily: 'LilitaOne_400Regular',
     textAlign: 'center',
     letterSpacing: -0.3,
   },

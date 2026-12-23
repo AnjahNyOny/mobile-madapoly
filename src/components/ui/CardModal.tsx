@@ -9,7 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useGameStore } from '../../store/useGameStore';
 import { GameCard } from '../../constants/cards';
-import { BORDER_RADIUS } from '../../styles/theme';
+import { BORDER_RADIUS, COLORS } from '../../styles/theme';
 
 const FLIP_DURATION = 400;
 // Le jeu enchaîne après ~2,5 s (readCard, PRE_MOVE_CARD) : la carte ne doit pas masquer la suite
@@ -94,7 +94,7 @@ export const CardModal = () => {
   if (!visible || !card) return null;
 
   const isChance = card.type === 'chance';
-  const themeColor = isChance ? '#FF9800' : '#2196F3';
+  const themeColor = isChance ? '#D9701E' : '#1F7A6B';
 
   return (
     <Modal visible={visible} transparent animationType="none">
@@ -178,24 +178,24 @@ const styles = StyleSheet.create({
     backfaceVisibility: 'hidden',
   },
   cardFront: {
-    backgroundColor: '#FFF',
+    backgroundColor: COLORS.paper,
   },
   cardBackContent: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 6,
-    borderColor: 'rgba(255,255,255,0.4)',
+    borderColor: 'rgba(255,240,215,0.62)',
     borderRadius: BORDER_RADIUS.lg,
     margin: 8,
   },
   cardBackMark: {
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 72,
     color: 'rgba(255,255,255,0.9)',
   },
   cardBackLabel: {
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 20,
     color: 'rgba(255,255,255,0.9)',
     marginTop: 8,
@@ -206,9 +206,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cardHeaderText: {
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 22,
-    color: '#FFF',
+    color: COLORS.white,
     textAlign: 'center',
   },
   cardBody: {
@@ -221,21 +221,21 @@ const styles = StyleSheet.create({
   cardText: {
     fontFamily: 'Inter_700Bold',
     fontSize: 15,
-    color: '#333',
+    color: COLORS.ink,
     textAlign: 'center',
     lineHeight: 22,
     flexShrink: 1,
   },
   closeButton: {
-    backgroundColor: '#F5F5F5',
+    backgroundColor: '#F1E3C4',
     borderTopWidth: 1,
-    borderColor: '#E0E0E0',
+    borderColor: '#E2CFA6',
     paddingVertical: 14,
     alignItems: 'center',
   },
   closeButtonText: {
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 17,
-    color: '#333',
+    color: COLORS.ink,
   },
 });

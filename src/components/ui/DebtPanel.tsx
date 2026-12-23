@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import React from 'react';
 import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import { useGameStore } from '../../store/useGameStore';
@@ -16,7 +17,7 @@ export const DebtPanel = () => {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>🆘 Il vous manque {formatCurrency(-player.balance)}</Text>
+      <Text style={styles.title}><Icon name="lifebuoy" size={17} color={COLORS.danger} /> Il vous manque {formatCurrency(-player.balance)}</Text>
       <Text style={styles.subtitle}>
         Dette envers {creditor ?? 'la banque'}. Vos biens peuvent rapporter {formatCurrency(liquidationValue(player.id, board))}.
       </Text>
@@ -38,12 +39,12 @@ const styles = StyleSheet.create({
     maxWidth: '94%',
     padding: 16,
     borderRadius: BORDER_RADIUS.lg,
-    backgroundColor: 'rgba(18, 18, 18, 0.96)',
+    backgroundColor: '#341A14',
     borderWidth: 1,
     borderColor: COLORS.danger,
   },
-  title: { color: COLORS.white, fontSize: 17, fontFamily: 'Inter_900Black' },
-  subtitle: { color: '#C9C9DA', fontSize: 13, lineHeight: 18, fontFamily: 'Inter_400Regular', marginTop: 6 },
+  title: { color: COLORS.white, fontSize: 17, fontFamily: 'LilitaOne_400Regular' },
+  subtitle: { color: '#DDBFA1', fontSize: 13, lineHeight: 18, fontFamily: 'Inter_400Regular', marginTop: 6 },
   row: { flexDirection: 'row', gap: 8, marginTop: 14 },
   button: {
     flex: 1,

@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import React from 'react';
 import {
   StyleSheet,
@@ -52,7 +53,7 @@ export const JailPanel = () => {
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerIcon}>⛓️</Text>
+        <Icon name="handcuffs" style={styles.headerIcon} />
         <View style={styles.headerText}>
           <Text style={styles.title}>EN PRISON</Text>
           <Text style={styles.subtitle}>Tour {jailTurn} / 3</Text>
@@ -72,7 +73,7 @@ export const JailPanel = () => {
           onPress={() => rollForJailBreak()}
           activeOpacity={0.75}
         >
-          <Text style={styles.actionIcon}>🎲</Text>
+          <Icon name="dice-multiple" style={styles.actionIcon} />
           <View style={styles.actionTextGroup}>
             <Text style={styles.actionLabel}>Tenter un double</Text>
             <Text style={styles.actionDetail}>{jailTurn === 3 ? 'Dernière chance !' : 'Double = évasion gratuite'}</Text>
@@ -87,7 +88,7 @@ export const JailPanel = () => {
             disabled={!canPayBail}
             activeOpacity={0.75}
           >
-            <Text style={styles.actionIconSecondary}>💰</Text>
+            <Icon name="cash-multiple" style={styles.actionIconSecondary} />
             <View style={styles.actionTextGroup}>
               <Text style={styles.actionLabelSecondary}>Payer caution</Text>
               <Text style={[styles.actionDetail, !canPayBail && styles.disabledText]}>
@@ -102,7 +103,7 @@ export const JailPanel = () => {
             disabled={!hasCard}
             activeOpacity={0.75}
           >
-            <Text style={styles.actionIconSecondary}>🃏</Text>
+            <Icon name="cards" style={styles.actionIconSecondary} />
             <View style={styles.actionTextGroup}>
               <Text style={styles.actionLabelSecondary}>Utiliser carte</Text>
               <Text style={[styles.actionDetail, !hasCard && styles.disabledText]}>
@@ -118,14 +119,14 @@ export const JailPanel = () => {
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: 'rgba(18, 18, 18, 0.96)',
+    backgroundColor: '#341A14',
     borderRadius: BORDER_RADIUS.lg,
     padding: 16,
     width: Math.min(SCREEN_W * 0.9, 420),
     maxHeight: SCREEN_H * 0.55,
     borderWidth: 1,
     borderColor: 'rgba(254, 219, 1, 0.25)',
-    shadowColor: '#FEDB01',
+    shadowColor: '#F5B83D',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 16,
@@ -147,14 +148,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    color: '#FEDB01',
+    color: '#F5B83D',
     fontSize: 16,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     letterSpacing: 2,
   },
   subtitle: {
-    color: 'rgba(255,255,255,0.5)',
-    fontSize: 11,
+    color: 'rgba(255,240,215,0.62)',
+    fontSize: 13,
     fontFamily: 'Inter_400Regular',
     marginTop: 1,
   },
@@ -169,7 +170,7 @@ const styles = StyleSheet.create({
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#FEDB01',
+    backgroundColor: '#F5B83D',
     borderRadius: 2,
   },
 
@@ -208,8 +209,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(0, 105, 175, 0.3)',
   },
   rollButton: {
-    backgroundColor: 'rgba(225, 2, 20, 0.12)',
-    borderColor: 'rgba(225, 2, 20, 0.3)',
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
   },
   disabledButton: {
     opacity: 0.3,
@@ -237,12 +238,12 @@ const styles = StyleSheet.create({
   },
   actionLabelSecondary: {
     color: COLORS.white,
-    fontSize: 11,
+    fontSize: 13,
     fontFamily: 'Inter_700Bold',
   },
   actionDetail: {
-    color: 'rgba(255,255,255,0.45)',
-    fontSize: 10,
+    color: 'rgba(255,240,215,0.62)',
+    fontSize: 12,
     fontFamily: 'Inter_400Regular',
     marginTop: 2,
   },

@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import React, { useState, useMemo } from 'react';
 import { StyleSheet, View, Text, Modal, TouchableOpacity, ScrollView, TextInput, Image } from 'react-native';
 
@@ -199,7 +200,7 @@ export const TradeModal = ({ visible, onClose, onCounterOffer }: TradeModalProps
                 <TouchableOpacity key={p.id} style={styles.playerBtn} onPress={() => setSelectedTargetId(p.id)}>
                   {TOKEN_IMAGES[p.avatar]
                     ? <Image source={TOKEN_IMAGES[p.avatar]} style={{ width: 24, height: 24, resizeMode: 'contain', marginRight: 8 }} />
-                    : <Text style={{ fontSize: 20, marginRight: 6 }}>{p.avatar || '👤'}</Text>
+                    : <Icon name="account" size={20} style={{ marginRight: 6 }} />
                   }
                   <Text style={styles.playerBtnText}>{p.name}</Text>
                 </TouchableOpacity>
@@ -302,27 +303,29 @@ const styles = StyleSheet.create({
   },
   modal: {
     width: '100%',
-    backgroundColor: '#FFF',
+    maxWidth: 460,
+    backgroundColor: COLORS.paper,
     borderRadius: BORDER_RADIUS.lg,
     padding: 20,
   },
   modalCreate: {
     width: '100%',
+    maxWidth: 460,
     maxHeight: '90%',
-    backgroundColor: '#FFF',
+    backgroundColor: COLORS.paper,
     borderRadius: BORDER_RADIUS.lg,
     padding: 20,
   },
   title: {
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 22,
-    color: '#333',
+    color: COLORS.ink,
     textAlign: 'center',
     marginBottom: 20,
   },
   tradeDetails: {
     flexDirection: 'row',
-    backgroundColor: '#F9F9F9',
+    backgroundColor: '#F1E3C4',
     borderRadius: BORDER_RADIUS.md,
     padding: 15,
     marginBottom: 20,
@@ -332,22 +335,22 @@ const styles = StyleSheet.create({
   },
   dividerVertical: {
     width: 1,
-    backgroundColor: '#DDD',
+    backgroundColor: '#E2CFA6',
     marginHorizontal: 15,
   },
   dividerHorizontal: {
     height: 1,
-    backgroundColor: '#DDD',
+    backgroundColor: '#E2CFA6',
     marginVertical: 15,
   },
   sideTitle: {
     fontFamily: 'Inter_700Bold',
     fontSize: 14,
-    color: '#555',
+    color: '#6B4A38',
     marginBottom: 8,
   },
   moneyText: {
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 16,
     color: COLORS.primary,
     marginBottom: 5,
@@ -355,10 +358,11 @@ const styles = StyleSheet.create({
   propText: {
     fontFamily: 'Inter_400Regular',
     fontSize: 14,
-    color: '#333',
+    color: COLORS.ink,
     marginBottom: 2,
   },
   actionButtons: {
+    paddingTop: 14,
     flexDirection: 'row',
     gap: 10,
   },
@@ -367,15 +371,16 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: BORDER_RADIUS.md,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  btnReject: { backgroundColor: '#E10214' },
-  btnAccept: { backgroundColor: '#1FB25A' },
-  btnCounter: { backgroundColor: '#F39C12' },
-  btnCancel: { backgroundColor: '#888' },
+  btnReject: { backgroundColor: '#B3261E' },
+  btnAccept: { backgroundColor: COLORS.madaGreen },
+  btnCounter: { backgroundColor: '#B4640F' },
+  btnCancel: { backgroundColor: COLORS.surfaceAlt },
   btnText: {
-    color: '#FFF',
+    color: COLORS.white,
     fontFamily: 'Inter_700Bold',
-    fontSize: 16,
+    fontSize: 14,
   },
   stepContainer: {
     width: '100%',
@@ -383,12 +388,12 @@ const styles = StyleSheet.create({
   stepTitle: {
     fontFamily: 'Inter_700Bold',
     fontSize: 16,
-    color: '#333',
+    color: COLORS.ink,
     marginBottom: 15,
     textAlign: 'center',
   },
   playerBtn: {
-    backgroundColor: '#F0F0F0',
+    backgroundColor: '#F1E3C4',
     padding: 15,
     borderRadius: BORDER_RADIUS.md,
     marginBottom: 10,
@@ -397,7 +402,7 @@ const styles = StyleSheet.create({
   playerBtnText: {
     fontFamily: 'Inter_700Bold',
     fontSize: 16,
-    color: '#333',
+    color: COLORS.ink,
   },
   tradeBuilder: {
     width: '100%',
@@ -408,13 +413,13 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: 'Inter_700Bold',
     fontSize: 16,
-    color: '#111',
+    color: COLORS.ink,
     marginBottom: 10,
   },
   input: {
-    backgroundColor: '#F5F5F5',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#DDD',
+    borderColor: '#D8BF90',
     borderRadius: BORDER_RADIUS.sm,
     padding: 12,
     fontFamily: 'Inter_400Regular',
@@ -424,7 +429,7 @@ const styles = StyleSheet.create({
   subLabel: {
     fontFamily: 'Inter_700Bold',
     fontSize: 14,
-    color: '#555',
+    color: '#6B4A38',
     marginBottom: 8,
   },
   propsContainer: {
@@ -434,13 +439,13 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontFamily: 'Inter_400Regular',
-    color: '#888',
+    color: '#7A5C48',
     fontStyle: 'italic',
   },
   propChip: {
-    backgroundColor: '#FFF',
+    backgroundColor: '#FFFDF6',
     borderWidth: 1,
-    borderColor: '#CCC',
+    borderColor: '#D8BF90',
     borderRadius: 20,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -452,10 +457,10 @@ const styles = StyleSheet.create({
   propChipText: {
     fontFamily: 'Inter_400Regular',
     fontSize: 12,
-    color: '#333',
+    color: COLORS.ink,
   },
   propChipTextSelected: {
-    color: '#FFF',
+    color: COLORS.white,
     fontFamily: 'Inter_700Bold',
   },
 });

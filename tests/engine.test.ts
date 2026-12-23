@@ -153,7 +153,7 @@ describe('réseau', () => {
   });
   it('un client ne rejoue pas un événement déjà affiché', () => {
     S.setState({ networkRole: 'client' });
-    const lastEvent = { id: 'x1', type: 'rent' as const, message: '', emoji: '' };
+    const lastEvent = { id: 'x1', type: 'rent' as const, message: '', icon: '' };
     g().syncState({ lastEvent });
     g().clearEvent();
     g().syncState({ lastEvent: { ...lastEvent } });
@@ -182,7 +182,7 @@ describe('parties complètes', () => {
       }
       const after = g();
       if (Object.values(after.board).reduce((n, r) => n + r.houseCount, 0) > houses) built++;
-      if (after.lastEvent?.emoji === '🤝' && after.lastEvent !== s.lastEvent) trades++;
+      if (after.lastEvent?.icon === 'handshake' && after.lastEvent !== s.lastEvent) trades++;
       after.players.forEach((p, i) => {
         if (p.balance < 0 && !(after.turnPhase === 'IN_DEBT' && i === after.currentPlayerIndex)) {
           throw new Error(`Solde négatif hors dette : ${p.name} ${p.balance}`);

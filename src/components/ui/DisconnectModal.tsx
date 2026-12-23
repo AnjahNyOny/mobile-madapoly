@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import React, { useEffect, useState, useRef } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Dimensions, ActivityIndicator } from 'react-native';
 import { NetworkManager } from '../../network/NetworkManager';
@@ -121,7 +122,7 @@ export const DisconnectModal = () => {
           <View style={[styles.dangerStrip, isHostGone && styles.dangerStripOrange]} />
 
           {/* Icon */}
-          <Text style={styles.icon}>{isHostGone ? '🚪' : '📡'}</Text>
+          <Icon name={isHostGone ? 'door-open' : 'access-point-network-off'} style={styles.icon} />
 
           {/* Title */}
           <Text style={styles.title}>
@@ -148,7 +149,7 @@ export const DisconnectModal = () => {
                 onPress={convertHostToBot}
                 activeOpacity={0.85}
               >
-                <Text style={styles.returnButtonEmoji}>🤖</Text>
+                <Icon name="robot" style={styles.returnButtonEmoji} />
                 <Text style={styles.returnButtonText}>CONTINUER (BOT)</Text>
               </TouchableOpacity>
 
@@ -157,7 +158,7 @@ export const DisconnectModal = () => {
                 onPress={resetToLobby}
                 activeOpacity={0.85}
               >
-                <Text style={styles.returnButtonEmoji}>🏠</Text>
+                <Icon name="home" style={styles.returnButtonEmoji} />
                 <Text style={styles.returnButtonText}>QUITTER</Text>
               </TouchableOpacity>
             </>
@@ -189,7 +190,7 @@ export const DisconnectModal = () => {
                   {isReconnecting
                     ? <ActivityIndicator color="#FFF" size="small" />
                     : <>
-                        <Text style={styles.returnButtonEmoji}>🔄</Text>
+                        <Icon name="refresh" style={styles.returnButtonEmoji} />
                         <Text style={styles.returnButtonText}>RECONNECTER</Text>
                       </>
                   }
@@ -201,7 +202,7 @@ export const DisconnectModal = () => {
                 onPress={resetToLobby}
                 activeOpacity={0.85}
               >
-                <Text style={styles.returnButtonEmoji}>🏠</Text>
+                <Icon name="home" style={styles.returnButtonEmoji} />
                 <Text style={styles.returnButtonText}>RETOUR AU LOBBY</Text>
               </TouchableOpacity>
             </>
@@ -226,7 +227,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   card: {
-    backgroundColor: '#1A1A2E',
+    backgroundColor: '#341A14',
     borderRadius: 24,
     width: '100%',
     maxWidth: 380,
@@ -259,7 +260,7 @@ const styles = StyleSheet.create({
   title: {
     color: COLORS.white,
     fontSize: 24,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     textAlign: 'center',
     marginTop: 16,
     paddingHorizontal: 20,
@@ -326,13 +327,13 @@ const styles = StyleSheet.create({
   returnButtonText: {
     color: COLORS.white,
     fontSize: 16,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     letterSpacing: 2,
   },
 
   // ── Reconnect extras ──
   countdown: {
-    color: 'rgba(255,255,255,0.5)',
+    color: 'rgba(255,240,215,0.62)',
     fontSize: 13,
     fontFamily: 'Inter_400Regular',
     marginTop: 12,
@@ -347,27 +348,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   reconnectButton: {
-    backgroundColor: '#007A3D',
-    shadowColor: '#007A3D',
+    backgroundColor: COLORS.madaGreen,
+    shadowColor: COLORS.madaGreen,
   },
 
   // ── Host gone variants ──
   dangerStripOrange: {
-    backgroundColor: '#F57C00',
+    backgroundColor: '#B4640F',
   },
   statusDotOrange: {
-    backgroundColor: '#F57C00',
+    backgroundColor: '#B4640F',
   },
   statusTextOrange: {
-    color: '#F57C00',
+    color: COLORS.gold,
   },
   continueButton: {
-    backgroundColor: '#2E7D32',
-    shadowColor: '#2E7D32',
+    backgroundColor: COLORS.madaGreen,
+    shadowColor: COLORS.madaGreen,
     marginBottom: 8,
   },
   quitButton: {
-    backgroundColor: '#424242',
+    backgroundColor: COLORS.surfaceAlt,
     shadowColor: '#000',
     marginTop: 0,
     marginBottom: 24,

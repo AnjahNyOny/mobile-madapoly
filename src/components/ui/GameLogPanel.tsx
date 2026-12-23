@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import React, { useRef } from 'react';
 import { StyleSheet, View, Text, Modal, TouchableOpacity, ScrollView } from 'react-native';
 import { formatCurrency } from '../../utils/mathHelpers';
@@ -7,8 +8,8 @@ import { GameLogEntry } from '../../types';
 
 // Color mapping per log type
 const TYPE_COLORS: Record<GameLogEntry['type'], string> = {
-  dice: '#7C3AED',
-  move: '#6B7280',
+  dice: '#D9701E',
+  move: '#6A3E2F',
   purchase: '#22C55E',
   rent: '#F59E0B',
   tax: '#EF4444',
@@ -19,7 +20,7 @@ const TYPE_COLORS: Record<GameLogEntry['type'], string> = {
   mortgage: '#F97316',
   bankrupt: '#991B1B',
   victory: '#FBBF24',
-  info: '#6B7280',
+  info: '#6A3E2F',
   turn: '#374151',
   'go-bonus': '#22C55E',
 };
@@ -39,7 +40,7 @@ const TYPE_ACCENT: Record<GameLogEntry['type'], string> = {
   bankrupt: '#EF4444',
   victory: '#FDE68A',
   info: '#9CA3AF',
-  turn: '#6B7280',
+  turn: '#6A3E2F',
   'go-bonus': '#4ADE80',
 };
 
@@ -51,16 +52,14 @@ const formatTime = (timestamp: number): string => {
 };
 
 const LogItem = ({ entry, isFirst }: { entry: GameLogEntry; isFirst: boolean }) => {
-  const accentColor = TYPE_ACCENT[entry.type] || '#6B7280';
-  const bgColor = TYPE_COLORS[entry.type] || '#6B7280';
+  const accentColor = TYPE_ACCENT[entry.type] || '#6A3E2F';
+  const bgColor = TYPE_COLORS[entry.type] || '#6A3E2F';
 
   return (
     <View style={[styles.logItem, { borderLeftColor: accentColor }]}>
       <View style={styles.logHeader}>
         <View style={[styles.typeBadge, { backgroundColor: bgColor + '22' }]}>
-          <Text style={[styles.typeBadgeText, { color: accentColor }]}>
-            {entry.emoji}
-          </Text>
+          <Icon name={entry.icon} style={[styles.typeBadgeText, { color: accentColor }]} />
         </View>
         <View style={styles.logMeta}>
           <Text style={styles.logTurn}>Tour {entry.turn}</Text>
@@ -100,14 +99,14 @@ export const GameLogPanel = () => {
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerLeft}>
-              <Text style={styles.headerIcon}>📜</Text>
+              <Icon name="script-text" style={styles.headerIcon} />
               <View>
                 <Text style={styles.title}>Historique</Text>
                 <Text style={styles.subtitle}>{gameLog.length} événement{gameLog.length > 1 ? 's' : ''}</Text>
               </View>
             </View>
             <TouchableOpacity onPress={() => setIsGameLogOpen(false)} style={styles.closeBtn}>
-              <Text style={styles.closeText}>✕</Text>
+              <Icon name="close" style={styles.closeText} />
             </TouchableOpacity>
           </View>
 
@@ -129,7 +128,7 @@ export const GameLogPanel = () => {
           >
             {gameLog.length === 0 ? (
               <View style={styles.emptyContainer}>
-                <Text style={styles.emptyIcon}>🎲</Text>
+                <Icon name="dice-multiple" style={styles.emptyIcon} />
                 <Text style={styles.emptyText}>Aucun événement pour le moment.</Text>
                 <Text style={styles.emptySubtext}>Lancez les dés pour commencer !</Text>
               </View>
@@ -142,7 +141,7 @@ export const GameLogPanel = () => {
                 // Handle legacy string entries (backward compat)
                 if (typeof entry === 'string') {
                   return (
-                    <View key={index} style={[styles.logItem, { borderLeftColor: '#6B7280' }]}>
+                    <View key={index} style={[styles.logItem, { borderLeftColor: '#6A3E2F' }]}>
                       <Text style={styles.logMessage}>{entry}</Text>
                     </View>
                   );
@@ -176,7 +175,10 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#111118',
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     height: '70%',
@@ -200,12 +202,12 @@ const styles = StyleSheet.create({
     fontSize: 28,
   },
   title: {
-    color: '#FFF',
+    color: COLORS.white,
     fontSize: 20,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
   },
   subtitle: {
-    color: 'rgba(255,255,255,0.4)',
+    color: 'rgba(255,240,215,0.62)',
     fontSize: 11,
     fontFamily: 'Inter_400Regular',
     marginTop: 2,
@@ -219,7 +221,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   closeText: {
-    color: '#AAA',
+    color: '#DDBFA1',
     fontSize: 16,
     fontFamily: 'Inter_700Bold',
   },
@@ -243,7 +245,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   legendText: {
-    color: 'rgba(255,255,255,0.4)',
+    color: 'rgba(255,240,215,0.62)',
     fontSize: 10,
     fontFamily: 'Inter_600SemiBold',
   },
@@ -286,12 +288,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   logTurn: {
-    color: 'rgba(255,255,255,0.25)',
+    color: 'rgba(255,240,215,0.6)',
     fontSize: 10,
     fontFamily: 'Inter_600SemiBold',
   },
   logTime: {
-    color: 'rgba(255,255,255,0.2)',
+    color: 'rgba(255,240,215,0.6)',
     fontSize: 10,
     fontFamily: 'Inter_400Regular',
   },
@@ -302,7 +304,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   logAmount: {
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 12,
     marginTop: 4,
   },
@@ -320,7 +322,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.06)',
   },
   turnSeparatorText: {
-    color: 'rgba(255,255,255,0.2)',
+    color: 'rgba(255,240,215,0.6)',
     fontSize: 10,
     fontFamily: 'Inter_700Bold',
     letterSpacing: 1,
@@ -337,13 +339,13 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   emptyText: {
-    color: 'rgba(255,255,255,0.4)',
+    color: 'rgba(255,240,215,0.62)',
     fontFamily: 'Inter_700Bold',
     fontSize: 16,
     textAlign: 'center',
   },
   emptySubtext: {
-    color: 'rgba(255,255,255,0.2)',
+    color: 'rgba(255,240,215,0.6)',
     fontFamily: 'Inter_400Regular',
     fontSize: 12,
     marginTop: 6,

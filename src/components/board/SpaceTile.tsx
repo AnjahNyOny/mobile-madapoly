@@ -2,13 +2,15 @@ import React from 'react';
 import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import { useGameStore } from '../../store/useGameStore';
 import { BoardSpace } from '../../constants';
-import { TileLayout } from '../../utils/mathHelpers';
+import { SIDE_TILE_WIDTH, TileLayout } from '../../utils/mathHelpers';
 
 interface SpaceTileProps {
   space: BoardSpace;
   layout: TileLayout;
 }
 
+import { Icon } from '../ui/Icon';
+import { COLORS } from '../../styles/theme';
 import { TileIconRenderer } from './TileIconRenderer';
 
 // Background colors per tile type
@@ -23,6 +25,18 @@ const BG_COLORS: Record<string, string> = {
   'railroad':        '#FAFAFA',
   'utility':         '#E8F5E9',
   'property':        '#FEFEFE',
+};
+
+/** Largeur approximative d'un texte en Inter Bold, en multiples de la taille de police. */
+const textEm = (text: string) =>
+  [...text].reduce((sum, c) => sum + (/[mwMW]/.test(c) ? 0.92 : /[A-ZÉ]/.test(c) ? 0.72 : /[itrljfI' -]/.test(c) ? 0.4 : 0.62), 0);
+
+/** Plus grande taille à laquelle le nom tient sur deux lignes, sans mot coupé. */
+const fitFontSize = (name: string, width: number, max: number) => {
+  const words = name.split(' ');
+  const twoLineWidths = words.slice(1).map((_, i) =>
+    Math.max(textEm(words.slice(0, i + 1).join(' ')), textEm(words.slice(i + 1).join(' '))));
+  return Math.min(max, width / Math.min(textEm(name), ...twoLineWidths));
 };
 
 /**
@@ -59,16 +73,14 @@ export const SpaceTile = React.memo(({ space, layout }: SpaceTileProps) => {
     };
 
     const isHorizontal = side === 'bottom' || side === 'top';
-    const isVertical = side === 'left' || side === 'right';
     
-    let content = null;
-    if (houseCount === 5) {
-      content = <View style={[styles.building, styles.hotel, isVertical && styles.buildingVertical]} />;
-    } else if (houseCount > 0) {
-      content = Array.from({ length: houseCount }).map((_, i) => (
-        <View key={i} style={[styles.building, styles.house, isVertical && styles.buildingVertical]} />
+    // Sur une bande jaune, des bâtiments foncés restent visibles
+    const iconColor = space.color === '#FEDB01' ? COLORS.ink : COLORS.white;
+    const content = houseCount === 5
+      ? <Icon name="office-building" size={SIDE_TILE_WIDTH * 0.32} color={iconColor} />
+      : Array.from({ length: houseCount }, (_, i) => (
+        <Icon key={i} name="home" size={SIDE_TILE_WIDTH * 0.23} color={iconColor} />
       ));
-    }
 
     const containerStyle = [
       stripStyle,
@@ -76,7 +88,7 @@ export const SpaceTile = React.memo(({ space, layout }: SpaceTileProps) => {
       side === 'left' && { top: 0, right: 0, bottom: 0, width: width * STRIP_RATIO },
       side === 'top' && { bottom: 0, left: 0, right: 0, height: height * STRIP_RATIO },
       side === 'right' && { top: 0, left: 0, bottom: 0, width: width * STRIP_RATIO },
-      { flexDirection: isHorizontal ? 'row' : 'column', justifyContent: 'center', alignItems: 'center', gap: 2 }
+      { flexDirection: isHorizontal ? 'row' : 'column', justifyContent: 'center', alignItems: 'center' }
     ];
 
     return <View style={containerStyle as any}>{content}</View>;
@@ -98,12 +110,15 @@ export const SpaceTile = React.memo(({ space, layout }: SpaceTileProps) => {
   };
 
   // Font sizes & icon size (proportional to tile dimensions)
-  const nameFontSize = isCorner ? 11 : 7;
-  const priceFontSize = isCorner ? 9 : 6;
+  const isSideways = !isCorner && (side === 'left' || side === 'right');
+  const textWidth = width * (hasColor && isSideways ? 1 - STRIP_RATIO : 1) - 6;
+  const nameFontSize = fitFontSize(space.name, textWidth, SIDE_TILE_WIDTH * (isCorner ? 0.18 : 0.16));
+  const priceFontSize = SIDE_TILE_WIDTH * 0.135;
   const iconRatio =
     space.id === '10' ? 0.95   // Prison (fills tile, no text)
-    : ['20', '30'].includes(space.id) ? 0.80   // Top corners
+    : ['20', '30'].includes(space.id) ? 0.72   // Top corners
     : space.id === '25' ? 0.85   // Posy-posy
+    : isSideways ? 0.50   // Case basse : laisse la place au texte
     : 0.60;
   const iconSize = Math.min(width, height) * iconRatio;
 
@@ -139,6 +154,7 @@ export const SpaceTile = React.memo(({ space, layout }: SpaceTileProps) => {
               isMortgaged && { textDecorationLine: 'line-through' }
             ]}
             numberOfLines={2}
+            allowFontScaling={false}
             adjustsFontSizeToFit
             minimumFontScale={0.5}
           >
@@ -146,7 +162,7 @@ export const SpaceTile = React.memo(({ space, layout }: SpaceTileProps) => {
           </Text>
         )}
         {space.price !== undefined && (
-          <Text style={[styles.tilePrice, { fontSize: priceFontSize }]}>
+          <Text style={[styles.tilePrice, { fontSize: priceFontSize }]} allowFontScaling={false}>
             {space.price} AR
           </Text>
         )}
@@ -174,28 +190,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   tilePrice: {
-    color: '#555555',
-    fontFamily: 'Inter_400Regular',
+    color: '#333333',
+    fontFamily: 'Inter_600SemiBold',
     textAlign: 'center',
     marginTop: 1,
   },
-  building: {
-    borderWidth: 0.5,
-    borderColor: 'rgba(0,0,0,0.5)',
-    borderRadius: 1,
-  },
-  house: {
-    backgroundColor: '#1FB25A', // Monopoly green
-    width: 6,
-    height: 6,
-  },
-  hotel: {
-    backgroundColor: '#E10214', // Monopoly red
-    width: 14,
-    height: 6,
-  },
-  buildingVertical: {
-    width: 6,
-    height: 6,
-  }
 });

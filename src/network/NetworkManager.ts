@@ -521,7 +521,7 @@ export const NetworkManager = {
           type: 'JOIN_REQUEST',
           roomCode,
           playerName: playerName || 'Joueur',
-          playerAvatar: playerAvatar || '🎩',
+          playerAvatar: playerAvatar || 'lemur-madagascar',
         }));
         // Separate approval timeout — host has 90s to approve
         approvalTimeout = setTimeout(() => {

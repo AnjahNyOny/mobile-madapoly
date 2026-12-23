@@ -1,32 +1,33 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, Text, Modal, TouchableOpacity } from 'react-native';
-import { Icon } from './Icon';
-import { COLORS, BORDER_RADIUS } from '../../styles/theme';
+import { Image, StyleSheet, View, Text, Modal } from 'react-native';
+import { TILE_ART } from '../../constants/tileArt';
+import { COLORS, FONTS, LIFT, RADIUS } from '../../styles/theme';
+import { Button } from './kit';
 
 const PAGES = [
   {
-    icon: 'dice-multiple', title: 'Lancez et avancez',
+    art: '0', title: 'Lancez et avancez',
     text: 'Votre pion avance du total des dés. Un double vous fait rejouer, mais trois doubles de suite mènent en prison. Chaque passage par Départ rapporte 200 AR.',
   },
   {
-    icon: 'home', title: 'Achetez des lieux',
+    art: '39', title: 'Achetez des lieux',
     text: "Sur un lieu libre, vous pouvez l'acheter. Les autres joueurs vous paient ensuite un loyer quand ils s'y arrêtent.",
   },
   {
-    icon: 'gavel', title: 'Enchérissez',
+    art: '20', title: 'Enchérissez',
     text: 'Un lieu refusé est vendu aux enchères entre tous les joueurs. La case Misy sera aty met aussi en vente un lieu libre au hasard.',
   },
   {
-    icon: 'crane', title: 'Complétez une couleur',
-    text: 'Avec tous les lieux d\'une même couleur, le bouton « Construire » apparaît. Les maisons multiplient les loyers : c\'est ainsi que l\'on gagne.',
+    art: '27', title: 'Complétez une couleur',
+    text: 'Avec tous les lieux d\'une même couleur, « Construire » apparaît sur vos titres. Les maisons multiplient les loyers : c\'est ainsi que l\'on gagne.',
   },
   {
-    icon: 'handshake', title: 'Négociez',
+    art: '38', title: 'Négociez',
     text: "Il vous manque un lieu ? Proposez un échange de terrains ou d'argent. Les bots négocient aussi.",
   },
   {
-    icon: 'crown', title: 'Restez en jeu',
-    text: "À court d'argent, vendez des maisons ou hypothéquez un lieu dans « Mes biens ». Si cela ne suffit pas, c'est la faillite.",
+    art: '10', title: 'Restez en jeu',
+    text: "À court d'argent, vendez des maisons ou hypothéquez un lieu dans vos titres. Si cela ne suffit pas, c'est la faillite.",
   },
 ];
 
@@ -41,7 +42,7 @@ export const HowToPlay = ({ visible, onClose, doneLabel = 'Compris' }: HowToPlay
   const [page, setPage] = useState(0);
   if (!visible) return null;
   const isLast = page === PAGES.length - 1;
-  const { icon, title, text } = PAGES[page];
+  const { art, title, text } = PAGES[page];
   const close = () => {
     setPage(0);
     onClose();
@@ -51,20 +52,14 @@ export const HowToPlay = ({ visible, onClose, doneLabel = 'Compris' }: HowToPlay
     <Modal visible transparent animationType="fade" onRequestClose={close}>
       <View style={styles.overlay}>
         <View style={styles.card}>
-          <Icon name={icon} size={64} color={COLORS.gold} style={styles.icon} />
+          <Image source={TILE_ART[art]} style={styles.art} resizeMode={['0', '10', '20'].includes(art) ? 'contain' : 'cover'} />
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.text}>{text}</Text>
-          <View style={styles.dots}>
-            {PAGES.map((p, i) => <View key={p.title} style={[styles.dot, i === page && styles.dotActive]} />)}
+          <Text style={styles.page}>{page + 1} sur {PAGES.length}</Text>
+          <View style={styles.buttons}>
+            {!isLast && <Button style={styles.fill} label="Passer" onPress={close} />}
+            <Button style={styles.fill} kind="primary" label={isLast ? doneLabel : 'Suivant'} onPress={isLast ? close : () => setPage(page + 1)} />
           </View>
-          <TouchableOpacity style={styles.next} onPress={isLast ? close : () => setPage(page + 1)} activeOpacity={0.8}>
-            <Text style={styles.nextText}>{isLast ? doneLabel : 'Suivant'}</Text>
-          </TouchableOpacity>
-          {!isLast && (
-            <TouchableOpacity style={styles.skip} onPress={close} activeOpacity={0.7}>
-              <Text style={styles.skipText}>Passer</Text>
-            </TouchableOpacity>
-          )}
         </View>
       </View>
     </Modal>
@@ -72,26 +67,12 @@ export const HowToPlay = ({ visible, onClose, doneLabel = 'Compris' }: HowToPlay
 };
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.75)' },
-  card: {
-    width: '100%',
-    maxWidth: 360,
-    minHeight: 400,
-    padding: 24,
-    alignItems: 'center',
-    borderRadius: BORDER_RADIUS.xl,
-    borderWidth: 1,
-    borderColor: COLORS.surfaceBorder,
-    backgroundColor: COLORS.surface,
-  },
-  icon: { marginBottom: 12 },
-  title: { color: COLORS.white, fontSize: 22, fontFamily: 'LilitaOne_400Regular', textAlign: 'center' },
-  text: { flex: 1, color: '#DDBFA1', fontSize: 16, lineHeight: 24, fontFamily: 'Inter_400Regular', textAlign: 'center', marginTop: 12 },
-  dots: { flexDirection: 'row', gap: 8, marginVertical: 18 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.surfaceBorder },
-  dotActive: { width: 22, backgroundColor: COLORS.gold },
-  next: { width: '100%', minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.primary },
-  nextText: { color: COLORS.white, fontSize: 16, fontFamily: 'Inter_700Bold' },
-  skip: { minHeight: 44, paddingHorizontal: 20, marginTop: 4, alignItems: 'center', justifyContent: 'center' },
-  skipText: { color: '#DDBFA1', fontSize: 14, fontFamily: 'Inter_600SemiBold' },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: COLORS.dim },
+  card: { width: '100%', maxWidth: 350, minHeight: 450, padding: 12, borderRadius: RADIUS, backgroundColor: COLORS.paper, ...LIFT },
+  art: { width: '100%', height: 170 },
+  title: { color: COLORS.ink, fontSize: 28, fontFamily: FONTS.bold, textAlign: 'center', marginTop: 14 },
+  text: { flex: 1, color: COLORS.ink, fontSize: 18, lineHeight: 24, fontFamily: FONTS.regular, textAlign: 'center', marginTop: 6, paddingHorizontal: 8 },
+  page: { color: COLORS.inkSoft, fontSize: 16, fontFamily: FONTS.regular, textAlign: 'center', marginVertical: 12 },
+  buttons: { flexDirection: 'row', gap: 8 },
+  fill: { flex: 1 },
 });

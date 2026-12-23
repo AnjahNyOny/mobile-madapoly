@@ -41,7 +41,7 @@ const PIPS: Record<number, [number, number][]> = {
 const CIRCLE = Array.from({ length: 12 }, (_, i) => [Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)]);
 const LIGHT: Vec = [-0.35, -0.5, 0.79];
 
-const IVORY: Vec = [255, 249, 232];
+const IVORY: Vec = [255, 253, 246];
 const RAFFIA: Vec = [255, 214, 110];
 
 /** Dessine un dé cubique vu en perspective cavalière, à partir de sa rotation. */
@@ -75,7 +75,7 @@ const Cube = ({ rotation, size, tint }: { rotation: Mat; size: number; tint: Vec
         return (
           <React.Fragment key={value}>
             <Path d={square} fill={fill} stroke={fill} strokeWidth={round} strokeLinejoin="round" />
-            <Path d={pips} fill={value === 1 ? COLORS.madaRed : COLORS.ink} />
+            <Path d={pips} fill={value === 1 ? COLORS.red : COLORS.ink} />
           </React.Fragment>
         );
       })}
@@ -139,7 +139,7 @@ const Die = ({ value, side, size, rollCount, highlight }: {
     <View style={{ width: size, height: size }}>
       <Animated.View style={[styles.layer, shadowStyle]}>
         <Svg width={size} height={size}>
-          <Ellipse cx={size / 2} cy={size * 0.88} rx={size * 0.38} ry={size * 0.11} fill="#1D0D0A" />
+          <Ellipse cx={size / 2} cy={size * 0.88} rx={size * 0.38} ry={size * 0.11} fill="#2A0709" />
         </Svg>
       </Animated.View>
       <Animated.View style={dieStyle}>
@@ -198,10 +198,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     alignItems: 'center',
-    borderRadius: 14,
-    backgroundColor: COLORS.background,
+    borderRadius: 4,
+    backgroundColor: COLORS.paper,
   },
-  totalDouble: { backgroundColor: COLORS.gold },
-  totalText: { color: COLORS.white, fontSize: 20, fontFamily: FONTS.display },
+  totalDouble: { backgroundColor: COLORS.yellow },
+  totalText: { color: COLORS.ink, fontSize: 20, fontFamily: FONTS.bold },
   totalTextDouble: { color: COLORS.ink, fontSize: 15 },
 });

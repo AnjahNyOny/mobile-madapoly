@@ -1,10 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Image } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { TURN_TIMEOUT_MS, useGameStore } from '../../store/useGameStore';
-import { COLORS, FONTS } from '../../styles/theme';
+import { COLORS, FONTS, LIFT, RADIUS } from '../../styles/theme';
 import { useGameLayout } from '../../hooks/useGameLayout';
 import { Icon } from './Icon';
-import { LambaBand } from './LambaBand';
+import { Button, TokenDisc } from './kit';
+import { DeedFan, DeedPiles } from './DeedHand';
+import { playerColor } from '../../constants/players';
+import { Player } from '../../types';
 import { PlayerCard } from './PlayerCard';
 import { DiceDisplay } from './DiceDisplay';
 import { PropertyModal } from './PropertyModal';
@@ -24,30 +27,24 @@ import { NetworkManager } from '../../network/NetworkManager';
 import { buildableIds, computeNetWorth } from '../../engine/rules';
 import { formatCurrency } from '../../utils/mathHelpers';
 
-/** En dessous de cette largeur, les cartes des joueurs défilent sur mobile. */
-const MIN_CARD_WIDTH = 85;
-const SCROLL_CARD_WIDTH = 92;
-
-/** Bouton d'action : l'icône et son libellé sont cliquables. */
-const BarButton = ({ icon, label, onPress, ready, large }: {
-  icon: string; label: string; onPress: () => void; ready?: boolean; large?: boolean;
-}) => (
+/** Languette de papier au bord de l'écran. */
+const Tab = ({ icon, label, onPress, wide }: { icon: string; label: string; onPress: () => void; wide: boolean }) => (
   <TouchableOpacity
-    style={[styles.barButton, large ? styles.barButtonLarge : styles.barButtonFill, large && ready && styles.barButtonReady]}
+    style={[styles.tab, wide && styles.tabWide]}
     onPress={onPress}
-    activeOpacity={0.7}
+    activeOpacity={0.75}
     accessibilityRole="button"
     accessibilityLabel={label}
   >
-    <Icon name={icon} size={26} color={ready ? COLORS.gold : COLORS.white} />
-    <Text style={[styles.barLabel, ready && styles.barLabelReady]} numberOfLines={1}>{label}</Text>
+    <Icon name={icon} size={21} color={COLORS.ink} />
+    <Text style={styles.tabLabel} numberOfLines={1}>{label}</Text>
   </TouchableOpacity>
 );
 
 /**
- * HUDLayer — interface posée sur le plateau (laisse passer le toucher ailleurs).
- *   Mobile : joueurs en haut, dés puis actions en bas.
- *   Ordinateur : joueurs à gauche, dés et actions à droite, plateau entier au centre.
+ * HUDLayer — pièces de jeu posées sur la table, sans barre ni panneau.
+ *   Téléphone : adversaires en haut ; en bas, le joueur, sa main et les dés.
+ *   Ordinateur : joueurs à gauche, titres étalés et dés à droite, plateau entier au centre.
  */
 export const HUDLayer = ({ isOverview, onToggleOverview }: { isOverview: boolean; onToggleOverview: () => void }) => {
   const { isWide, width, hud, topInset, bottomInset } = useGameLayout();
@@ -67,8 +64,8 @@ export const HUDLayer = ({ isOverview, onToggleOverview }: { isOverview: boolean
   const [chronoDisplay, setChronoDisplay] = useState<string | null>(null);
   const board = useGameStore(s => s.board);
   const winnerId = useGameStore(s => s.winnerId);
+  const openDetail = useGameStore(s => s.setSelectedSpaceIdForDetail);
   const openProperties = useGameStore(s => s.setSelectedPlayerIdForProps);
-  const playersScrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
     if (!chronoEndTime) { setChronoDisplay(null); return; }
@@ -99,7 +96,6 @@ export const HUDLayer = ({ isOverview, onToggleOverview }: { isOverview: boolean
     : currentPlayer?.id === localPlayerId;
   const canRoll = turnPhase === 'WAITING_FOR_DICE' && isLocalPlayerTurn;
   const isGameOver = turnPhase === 'GAME_OVER';
-  const isMobileScroll = (width - 16) / players.length - 6 < MIN_CARD_WIDTH;
 
   // Classement final par fortune (argent + biens)
   const winner = isGameOver ? players.find(p => p.id === winnerId) : null;
@@ -111,203 +107,138 @@ export const HUDLayer = ({ isOverview, onToggleOverview }: { isOverview: boolean
   const me = players.find(p => p.id === localPlayerId);
   const canBuildNow = isLocalPlayerTurn && !!me && !isGameOver && buildableIds(me, board).length > 0;
 
-  // Garde la carte du joueur actif visible quand la liste dépasse l'écran
-  useEffect(() => {
-    playersScrollRef.current?.scrollTo({ x: Math.max(0, currentPlayerIndex * (SCROLL_CARD_WIDTH + 6) - 100), animated: true });
-  }, [currentPlayerIndex]);
-
   const isAuction = turnPhase === 'AUCTION';
   const status = !currentPlayer || isGameOver ? null
-    : isAuction ? { icon: 'gavel', text: 'Vente aux enchères' }
-    : isLocalPlayerTurn ? { icon: 'account', text: 'À vous de jouer' }
-    : turnPhase === 'IN_DEBT' ? { icon: 'cash-minus', text: `${currentPlayer.name} cherche de l'argent` }
-    : turnPhase === 'IN_JAIL_DECISION' ? { icon: 'handcuffs', text: `${currentPlayer.name} est en prison` }
-    : { icon: currentPlayer.isBot ? 'robot' : 'timer-sand', text: `${currentPlayer.name} joue` };
+    : isAuction ? 'Vente aux enchères'
+    : isLocalPlayerTurn ? 'À vous de jouer'
+    : turnPhase === 'IN_DEBT' ? `${currentPlayer.name} cherche de l'argent`
+    : turnPhase === 'IN_JAIL_DECISION' ? `${currentPlayer.name} est en prison`
+    : `${currentPlayer.name} joue`;
 
   const roomCode = NetworkManager.getRoomCode();
-  const cards = players.map((player, index) => {
-    const card = (
+  const card = (player: Player, variant: 'tag' | 'row' | 'me') => {
+    const index = players.indexOf(player);
+    return (
       <PlayerCard
         key={player.id}
         player={player}
         index={index}
-        isActive={index === currentPlayerIndex}
-        large={isWide}
+        isActive={!isGameOver && index === currentPlayerIndex}
+        variant={variant}
         timeLeft={!isAuction && index === currentPlayerIndex && turnTimeRemaining !== null && !player.isBot
           ? Math.min(1, turnTimeRemaining / TURN_TIMEOUT_MS) : null}
       />
     );
-    return !isWide && isMobileScroll
-      ? <View key={player.id} style={{ width: SCROLL_CARD_WIDTH }}>{card}</View>
-      : card;
-  });
+  };
+  // Les adversaires dans l'ordre de jeu, en partant du joueur local
+  const myIndex = me ? players.indexOf(me) : -1;
+  const opponents = [...players.slice(myIndex + 1), ...players.slice(0, Math.max(0, myIndex))];
+  const openMyDeeds = () => { if (localPlayerId) openProperties(localPlayerId); };
 
   const matchInfo = (
-    <View style={[styles.matchInfo, isWide ? styles.matchInfoWide : styles.matchInfoFill]}>
+    <View style={[styles.matchInfo, isWide && styles.matchInfoWide]}>
       <Text style={styles.turnText}>Tour {turnCount}</Text>
       {roomCode ? <Text style={styles.roomText} selectable>{roomCode}</Text> : null}
       {chronoDisplay && (
-        <View style={[styles.chrono, chronoDisplay <= '00:30' && styles.chronoUrgent]}>
-          <Icon name="timer-outline" size={14} color={COLORS.ink} />
-          <Text style={styles.chronoText}>{chronoDisplay}</Text>
-        </View>
+        <Text style={[styles.turnText, chronoDisplay <= '00:30' && styles.chronoUrgent]}>{chronoDisplay}</Text>
       )}
     </View>
   );
 
-  const mainAction = canRoll && !isGameOver ? (
-    <TouchableOpacity
-      style={[styles.rollButton, isWide && styles.rollButtonLarge]}
-      onPress={() => rollDice(true)}
-      activeOpacity={0.8}
-      accessibilityRole="button"
-    >
-      <Text style={[styles.rollText, isWide && styles.rollTextLarge]}>Lancer</Text>
-    </TouchableOpacity>
-  ) : status && (
-    <View style={styles.status}>
-      {isWide && <Icon name={status.icon} size={20} color={COLORS.gold} />}
-      <Text style={styles.statusText} numberOfLines={2}>{status.text}</Text>
-    </View>
+  const tabs = (
+    <>
+      <SettingsButton wide={isWide} />
+      <Tab wide={isWide} icon="handshake" label="Échange" onPress={() => setIsTradeModalOpen(true)} />
+      <Tab wide={isWide} icon="script-text" label="Journal" onPress={() => setIsGameLogOpen(true)} />
+      <Tab wide={isWide} icon={isOverview ? 'magnify-plus' : 'map'} label={isOverview ? 'Suivre' : 'Plateau'} onPress={onToggleOverview} />
+    </>
   );
 
-  const actions = {
-    log: <BarButton large={isWide} icon="script-text" label="Journal" onPress={() => setIsGameLogOpen(true)} />,
-    assets: (
-      <BarButton
-        large={isWide}
-        icon={canBuildNow ? 'crane' : 'home-group'}
-        label={canBuildNow ? 'Construire' : 'Biens'}
-        ready={canBuildNow}
-        onPress={() => localPlayerId && openProperties(localPlayerId)}
-      />
-    ),
-    trade: <BarButton large={isWide} icon="handshake" label="Échange" onPress={() => setIsTradeModalOpen(true)} />,
-    camera: (
-      <BarButton
-        large={isWide}
-        icon={isOverview ? 'magnify-plus' : 'map'}
-        label={isOverview ? 'Suivre' : 'Plateau'}
-        onPress={onToggleOverview}
-      />
-    ),
-  };
+  // Les dés se lancent en les touchant, ou avec le bouton juste dessous
+  const dice = !isGameOver && (
+    <TouchableOpacity
+      style={styles.dice}
+      onPress={() => rollDice(true)}
+      disabled={!canRoll}
+      activeOpacity={0.8}
+      accessibilityRole="button"
+      accessibilityLabel="Lancer les dés"
+    >
+      <DiceDisplay size={isWide ? 100 : 60} totalAbove />
+      {canRoll
+        ? <View style={[styles.roll, isWide && styles.rollWide]}><Text style={[styles.rollText, isWide && styles.rollTextWide]}>Lancer</Text></View>
+        : <Text style={[styles.statusText, isWide && styles.statusTextWide]} numberOfLines={2}>{status}</Text>}
+    </TouchableOpacity>
+  );
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
       {isWide ? (
         <>
-          <View style={[styles.side, styles.sideLeft, { width: hud.left }]}>
-            <View style={styles.brand}>
-              <Image source={require('../../../assets/images/logo-lemur.webp')} style={styles.logo} resizeMode="contain" />
-              <Text style={styles.brandText}>Madapoly</Text>
-              <SettingsButton />
-            </View>
-            <LambaBand />
+          <View style={[styles.side, styles.sideLeft, { width: hud.left }]} pointerEvents="box-none">
             {matchInfo}
-            <ScrollView contentContainerStyle={styles.sideCards} showsVerticalScrollIndicator={false}>{cards}</ScrollView>
+            <View style={styles.sideCards}>{opponents.map(p => card(p, 'row'))}</View>
+            <View style={styles.spacer} pointerEvents="none" />
+            {me && card(me, 'me')}
           </View>
-          <View style={[styles.side, styles.sideRight, { width: hud.right }]}>
-            <View style={styles.diceTray}><DiceDisplay size={86} totalAbove /></View>
-            <LambaBand />
-            <View style={styles.sideMain}>{mainAction}</View>
-            <View style={styles.sideGrid}>{actions.assets}{actions.trade}{actions.log}{actions.camera}</View>
+          <View style={[styles.side, styles.sideRight, { width: hud.right }]} pointerEvents="box-none">
+            <View style={styles.tabsWide}>{tabs}</View>
+            <ScrollView style={styles.deeds} contentContainerStyle={styles.deedsContent} showsVerticalScrollIndicator={false}>
+              {me && <DeedPiles playerId={me.id} onOpen={openDetail} />}
+              {canBuildNow && <Button kind="primary" label="Construire" onPress={openMyDeeds} />}
+            </ScrollView>
+            {dice}
           </View>
         </>
       ) : (
         <>
-          <View style={[styles.topBar, { paddingTop: topInset }]}>
-            <View style={styles.topRow}>
-              <Image source={require('../../../assets/images/logo-lemur.webp')} style={styles.logo} resizeMode="contain" />
-              {matchInfo}
-              <SettingsButton />
-            </View>
-            {isMobileScroll ? (
-              <ScrollView
-                ref={playersScrollRef}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.cardsScroll}
-                contentContainerStyle={styles.cardsRow}
-              >
-                {cards}
-              </ScrollView>
-            ) : <View style={styles.cardsRow}>{cards}</View>}
-            <LambaBand />
+          <View style={[styles.opponents, { top: topInset }]} pointerEvents="box-none">{opponents.map(p => card(p, 'tag'))}</View>
+          <View style={[styles.tabs, { top: topInset + 82 }]} pointerEvents="box-none">
+            {matchInfo}
+            {tabs}
           </View>
-          <View style={styles.bottomBar}>
-            <LambaBand />
-            <View style={[styles.controls, { paddingBottom: bottomInset }]}>
-              {actions.log}
-              {actions.assets}
-              <View style={styles.mainSlot}>{mainAction}</View>
-              {actions.trade}
-              {actions.camera}
+          <View style={[styles.bottom, { bottom: bottomInset }]} pointerEvents="box-none">
+            <View style={styles.mine} pointerEvents="box-none">
+              {me && !isGameOver && <DeedFan playerId={me.id} width={Math.min(170, width - 160)} canBuild={canBuildNow} onPress={openMyDeeds} />}
+              {me && <View style={styles.meCard}>{card(me, 'me')}</View>}
             </View>
+            {dice}
           </View>
         </>
       )}
 
       {/* ─── Zone du plateau ─── */}
       <View
-        style={[styles.boardArea, { left: hud.left, right: hud.right, top: isWide ? 0 : topInset + 116, bottom: isWide ? 16 : bottomInset + 82 }]}
+        style={[styles.boardArea, { left: hud.left, right: hud.right, top: isWide ? 0 : topInset + 84, bottom: isWide ? 16 : bottomInset + 142 }]}
         pointerEvents="box-none"
       >
-        <EventToast top={isWide ? '24%' : 14} />
+        <EventToast top={isWide ? '30%' : 10} />
         <View style={styles.spacer} pointerEvents="none" />
         {turnPhase === 'IN_JAIL_DECISION' && isLocalPlayerTurn && <JailPanel />}
         {turnPhase === 'IN_DEBT' && isLocalPlayerTurn && <DebtPanel />}
         {isAuction && <AuctionPanel />}
-        {!isWide && !isGameOver && !isAuction && <View pointerEvents="none"><DiceDisplay size={66} /></View>}
       </View>
 
       {isGameOver && winner && (
-        <View style={styles.gameOverOverlay}>
-        <View style={styles.gameOverBanner} pointerEvents="auto">
-          <Icon name="crown" style={styles.gameOverCrown} />
-          <Text style={styles.gameOverTitle}>{didIWin ? 'VICTOIRE !' : 'PARTIE FINIE'}</Text>
-          <Text style={styles.gameOverName}>{didIWin ? 'Bravo !' : `${winner.name} l'emporte`}</Text>
-          <View style={styles.ranking}>
-            {ranking.map((p, i) => (
-              <View key={p.id} style={styles.rankingRow}>
-                <Text style={[styles.rankingText, p.id === localPlayerId && styles.rankingMe]} numberOfLines={1}>
-                  {i + 1}. {p.name}
-                </Text>
-                <Text style={[styles.rankingText, p.id === localPlayerId && styles.rankingMe]}>
-                  {p.isBankrupt ? 'Faillite' : formatCurrency(computeNetWorth(p, board))}
-                </Text>
-              </View>
-            ))}
+        <View style={styles.gameOver}>
+          <View style={styles.podium}>
+            <TokenDisc avatar={winner.avatar} isBot={winner.isBot} color={playerColor(players.indexOf(winner))} size={92} />
+            <Text style={styles.gameOverTitle}>{didIWin ? 'Vous avez gagné' : `${winner.name} l'emporte`}</Text>
+            <View style={styles.ranking}>
+              {ranking.map((p, i) => (
+                <View key={p.id} style={[styles.rankingRow, p.id === localPlayerId && styles.rankingMe]}>
+                  <Text style={styles.rankingPlace}>{i + 1}</Text>
+                  <Text style={styles.rankingName} numberOfLines={1}>{p.name}</Text>
+                  <Text style={styles.rankingWorth}>{p.isBankrupt ? 'Faillite' : formatCurrency(computeNetWorth(p, board))}</Text>
+                </View>
+              ))}
+            </View>
+            {/* Court délai : le toucher se termine avant le changement d'écran */}
+            {isHostOrLocal
+              ? <Button kind="primary" label="Nouvelle partie" onPress={() => setTimeout(() => useGameStore.getState().returnToRoomLobby(), 50)} />
+              : <Text style={styles.gameOverWait}>L'hôte peut relancer une partie.</Text>}
+            <Button label="Quitter" onPress={() => setTimeout(() => useGameStore.getState().resetToLobby(), 50)} />
           </View>
-
-          <View style={styles.gameOverActions}>
-            {isHostOrLocal && (
-              <TouchableOpacity 
-                style={styles.gameOverBtn}
-                activeOpacity={0.7}
-                onPress={() => {
-                  // Delay to let touch event finish before state change
-                  setTimeout(() => useGameStore.getState().returnToRoomLobby(), 50);
-                }}
-              >
-                <Text style={styles.gameOverBtnText}>NOUVELLE PARTIE</Text>
-              </TouchableOpacity>
-            )}
-            {!isHostOrLocal && (
-              <Text style={styles.gameOverWaitText}>En attente de l'hôte...</Text>
-            )}
-            <TouchableOpacity 
-              style={[styles.gameOverBtn, styles.gameOverBtnSecondary]}
-              activeOpacity={0.7}
-              onPress={() => {
-                // Delay to let touch event finish before state change
-                setTimeout(() => useGameStore.getState().resetToLobby(), 50);
-              }}
-            >
-              <Text style={styles.gameOverBtnTextSecondary}>QUITTER</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
         </View>
       )}
 
@@ -333,157 +264,61 @@ export const HUDLayer = ({ isOverview, onToggleOverview }: { isOverview: boolean
 
 const styles = StyleSheet.create({
   overlay: { ...StyleSheet.absoluteFillObject, zIndex: 100 },
-
-  // ─── Mobile ───
-  topBar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30, backgroundColor: COLORS.surface },
-  topRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 48 },
-  logo: { width: 38, height: 38 },
-  cardsScroll: { flexGrow: 0 },
-  cardsRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 8 },
-  bottomBar: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 30, backgroundColor: COLORS.surface },
-  controls: { flexDirection: 'row', alignItems: 'center', paddingTop: 8, paddingHorizontal: 4 },
-  mainSlot: { flex: 1.9, minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-
-  // ─── Ordinateur ───
-  side: { position: 'absolute', top: 0, bottom: 0, zIndex: 30, backgroundColor: COLORS.surface },
-  sideLeft: { left: 0 },
-  sideRight: { right: 0 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
-  brandText: { flex: 1, color: COLORS.white, fontSize: 26, fontFamily: FONTS.display },
-  sideCards: { gap: 10, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 20 },
-  diceTray: { height: 190, alignItems: 'center', justifyContent: 'center', paddingTop: 30, backgroundColor: COLORS.table },
-  sideMain: { minHeight: 110, justifyContent: 'center', paddingHorizontal: 16 },
-  sideGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16 },
-
-  // ─── Commun ───
-  matchInfoFill: { flex: 1 },
-  matchInfoWide: { paddingTop: 10 },
-  matchInfo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 40 },
-  turnText: { color: COLORS.white, fontSize: 18, fontFamily: FONTS.display },
-  roomText: { color: COLORS.gold, fontSize: 14, fontFamily: 'Inter_700Bold' },
-  chrono: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: COLORS.gold,
-  },
-  chronoUrgent: { backgroundColor: COLORS.danger },
-  chronoText: { color: COLORS.ink, fontSize: 15, fontFamily: FONTS.display },
-  boardArea: { position: 'absolute', alignItems: 'center', zIndex: 20 },
   spacer: { flex: 1 },
 
-  barButtonFill: { flex: 1 },
-  barButton: { minHeight: 54, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  barButtonLarge: {
-    width: 119, minHeight: 78, borderRadius: 14,
-    borderWidth: 1.5, borderColor: COLORS.surfaceBorder, backgroundColor: COLORS.surfaceAlt,
-  },
-  barButtonReady: { borderColor: COLORS.gold },
-  barLabel: { color: COLORS.textSecondary, fontSize: 11, fontFamily: 'Inter_600SemiBold' },
-  barLabelReady: { color: COLORS.gold },
+  // ─── Téléphone ───
+  opponents: { position: 'absolute', left: 6, right: 6, zIndex: 30, flexDirection: 'row', justifyContent: 'center', gap: 5 },
+  tabs: { position: 'absolute', right: 0, zIndex: 25, alignItems: 'flex-end', gap: 5 },
+  bottom: { position: 'absolute', left: 8, right: 8, zIndex: 30, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  mine: { flexShrink: 1 },
+  meCard: { width: 170, marginTop: 2 },
 
-  rollButton: {
-    alignSelf: 'stretch', minHeight: 54, alignItems: 'center', justifyContent: 'center',
-    borderRadius: 16, backgroundColor: COLORS.gold,
-    borderBottomWidth: 5, borderBottomColor: COLORS.goldDark,
-  },
-  rollButtonLarge: { minHeight: 72, borderRadius: 18 },
-  rollText: { color: COLORS.ink, fontSize: 24, fontFamily: FONTS.display },
-  rollTextLarge: { fontSize: 32 },
-  status: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  statusText: { flexShrink: 1, color: COLORS.white, fontSize: 14, fontFamily: 'Inter_600SemiBold', textAlign: 'center' },
+  // ─── Ordinateur ───
+  side: { position: 'absolute', top: 0, bottom: 0, zIndex: 30, padding: 18 },
+  sideLeft: { left: 0 },
+  sideRight: { right: 0 },
+  sideCards: { gap: 12 },
+  tabsWide: { flexDirection: 'row', gap: 6 },
+  deeds: { flex: 1, marginVertical: 14 },
+  deedsContent: { flexGrow: 1, justifyContent: 'center', gap: 14 },
 
-  gameOverOverlay: {
-    ...StyleSheet.absoluteFillObject, zIndex: 40, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(20, 8, 5, 0.6)',
+  // ─── Pièces ───
+  matchInfo: {
+    minWidth: 54, paddingHorizontal: 6, paddingVertical: 3, alignItems: 'center',
+    borderTopLeftRadius: 4, borderBottomLeftRadius: 4, backgroundColor: COLORS.ink,
   },
-  // ─── GAME OVER BANNER ───
-  gameOverBanner: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#341A14',
-    paddingVertical: 24,
-    paddingHorizontal: 40,
-    borderRadius: 24,
-    borderWidth: 2,
-    borderColor: '#F5B83D',
-    // Gold glow
-    shadowColor: '#F5B83D',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.6,
-    shadowRadius: 30,
-    elevation: 20,
+  matchInfoWide: { alignSelf: 'flex-start', flexDirection: 'row', gap: 12, paddingHorizontal: 12, borderRadius: 4, marginBottom: 16 },
+  turnText: { color: COLORS.onColor, fontSize: 16, fontFamily: FONTS.bold },
+  roomText: { color: COLORS.onColor, fontSize: 13, fontFamily: FONTS.regular },
+  chronoUrgent: { color: COLORS.yellow },
+  tab: {
+    width: 54, height: 48, alignItems: 'center', justifyContent: 'center',
+    borderTopLeftRadius: 4, borderBottomLeftRadius: 4, backgroundColor: COLORS.paper, ...LIFT,
   },
-  gameOverCrown: {
-    fontSize: 48,
-    marginBottom: 8,
-  },
-  gameOverTitle: {
-    color: '#F5B83D',
-    fontSize: 28,
-    fontFamily: 'LilitaOne_400Regular',
-    letterSpacing: 2,
-  },
-  gameOverName: {
-    color: COLORS.white,
-    fontSize: 24,
-    fontFamily: 'Inter_700Bold',
-    marginTop: 8,
-  },
-  ranking: {
-    width: 230,
-    marginTop: 16,
-    gap: 6,
-  },
-  rankingRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  rankingText: {
-    flexShrink: 1,
-    color: '#DDBFA1',
-    fontSize: 14,
-    fontFamily: 'Inter_600SemiBold',
-  },
-  rankingMe: {
-    color: COLORS.gold,
-  },
-  gameOverActions: {
-    marginTop: 24,
-    width: '100%',
-    alignItems: 'center',
-    gap: 12,
-  },
-  gameOverBtn: {
-    backgroundColor: COLORS.madaGreen,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 12,
-    width: '100%',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
-  },
-  gameOverBtnSecondary: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  gameOverBtnText: {
-    color: COLORS.white,
-    fontFamily: 'LilitaOne_400Regular',
-    fontSize: 14,
-    letterSpacing: 1,
-  },
-  gameOverBtnTextSecondary: {
-    color: COLORS.textSecondary,
-    fontFamily: 'Inter_700Bold',
-    fontSize: 13,
-    letterSpacing: 1,
-  },
-  gameOverWaitText: {
-    color: COLORS.gold,
-    fontFamily: 'Inter_400Regular',
-    fontSize: 13,
-    marginBottom: 8,
-  },
+  tabWide: { flex: 1, width: undefined, height: 56, borderRadius: 4 },
+  tabLabel: { color: COLORS.ink, fontSize: 14, lineHeight: 16, fontFamily: FONTS.regular },
 
+  dice: { alignItems: 'center', minWidth: 132 },
+  roll: { alignSelf: 'stretch', minHeight: 44, marginTop: 4, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS, backgroundColor: COLORS.green, ...LIFT },
+  rollWide: { minHeight: 58, marginTop: 12 },
+  rollText: { color: COLORS.onColor, fontSize: 24, fontFamily: FONTS.bold },
+  rollTextWide: { fontSize: 32 },
+  statusText: {
+    minHeight: 30, marginTop: 8, maxWidth: 140, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 3, overflow: 'hidden',
+    color: COLORS.onColor, backgroundColor: COLORS.ink, fontSize: 16, lineHeight: 20, fontFamily: FONTS.regular, textAlign: 'center',
+  },
+  statusTextWide: { maxWidth: '100%', fontSize: 20, lineHeight: 26, paddingHorizontal: 14, marginTop: 20 },
+  boardArea: { position: 'absolute', alignItems: 'center', zIndex: 28 },
+
+  // ─── Fin de partie ───
+  gameOver: { ...StyleSheet.absoluteFillObject, zIndex: 40, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: COLORS.dim },
+  podium: { width: '100%', maxWidth: 360, padding: 22, gap: 10, alignItems: 'stretch', borderRadius: RADIUS, backgroundColor: COLORS.paper },
+  gameOverTitle: { color: COLORS.ink, fontSize: 34, fontFamily: FONTS.bold, textAlign: 'center' },
+  ranking: { marginBottom: 8, borderTopWidth: 2, borderTopColor: COLORS.ink },
+  rankingRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  rankingMe: { backgroundColor: COLORS.yellow },
+  rankingPlace: { width: 18, color: COLORS.ink, fontSize: 18, fontFamily: FONTS.bold },
+  rankingName: { flex: 1, color: COLORS.ink, fontSize: 18, fontFamily: FONTS.regular },
+  rankingWorth: { color: COLORS.ink, fontSize: 18, fontFamily: FONTS.bold },
+  gameOverWait: { color: COLORS.inkSoft, fontSize: 17, fontFamily: FONTS.regular, textAlign: 'center' },
 });

@@ -206,10 +206,10 @@ const styles = StyleSheet.create({
   },
   plaqueText: {
     color: '#FFF',
-    fontSize: 9,
-    fontFamily: 'LilitaOne_400Regular',
+    fontSize: 11,
+    fontFamily: 'BarlowCondensed_700Bold',
     textAlign: 'center',
-    letterSpacing: -0.3,
+    lineHeight: 13,
   },
   trapezeOuter: {
     width: '100%',

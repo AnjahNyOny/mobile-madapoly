@@ -1,6 +1,5 @@
-import { Icon } from './Icon';
 import React, { useEffect } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Dimensions } from 'react-native';
+import { StyleSheet, View, Text, Dimensions } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -10,27 +9,17 @@ import Animated, {
   interpolate,
   Extrapolation,
 } from 'react-native-reanimated';
-import { useGameStore } from '../../store/useGameStore';
+import { TURN_TIMEOUT_MS, useGameStore } from '../../store/useGameStore';
 import { STATIC_BOARD, COLOR_GROUPS } from '../../constants';
 import { calculateRent } from '../../utils/rentCalculator';
 import { formatCurrency } from '../../utils/mathHelpers';
-import { COLORS, SPACING, BORDER_RADIUS } from '../../styles/theme';
+import { COLORS, FONTS, RADIUS } from '../../styles/theme';
+import { DeedCard } from './DeedCard';
+import { Button } from './kit';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
-const TIMER_SECONDS = 15;
 
-// Icons per property type
-const TYPE_LABELS: Record<string, { icon: string; label: string }> = {
-  property: { icon: 'home-group', label: 'Propriété' },
-  railroad: { icon: 'train', label: 'Gare' },
-  utility: { icon: 'lightning-bolt', label: 'Service Public' },
-};
-
-/**
- * PropertyModal — Premium purchase decision modal.
- * Appears when a human player lands on an unowned purchasable tile.
- * Features: animated slide-up, property card, countdown timer, buy/skip buttons.
- */
+/** Achat d'un terrain libre : le titre est présenté au joueur, avec ses deux choix. */
 export const PropertyModal = () => {
   const players = useGameStore((s) => s.players);
   const currentPlayerIndex = useGameStore((s) => s.currentPlayerIndex);
@@ -95,97 +84,30 @@ export const PropertyModal = () => {
   const rival = group && players.find(p =>
     p.id !== currentPlayer.id && group.every(id => id === space.id || board[id]?.ownerId === p.id));
 
-  const typeInfo = TYPE_LABELS[space.type] || { icon: 'home', label: 'Propriété' };
-  const timeLeft = turnTimeRemaining !== null ? Math.ceil(turnTimeRemaining / 1000) : TIMER_SECONDS;
-  const timerPercent = (timeLeft / TIMER_SECONDS) * 100;
-  const timerColor = timeLeft <= 5 ? '#E10214' : timeLeft <= 10 ? '#EB8A13' : '#1FB25A';
-  const balanceAfter = (currentPlayer?.balance || 0) - (space.price || 0);
+  const timeLeft = turnTimeRemaining === null ? 1 : Math.min(1, turnTimeRemaining / TURN_TIMEOUT_MS);
+  const balanceAfter = currentPlayer.balance - (space.price || 0);
+  const completes = !!group && ownedAfter === group.length;
 
   return (
     <>
-      {/* ── Backdrop ── */}
       <Animated.View style={[styles.backdrop, backdropStyle]} />
-
-      {/* ── Modal Card ── */}
-      <Animated.View style={[styles.modalWrapper, cardStyle]} pointerEvents={shouldShow ? 'auto' : 'none'}>
-        <View style={styles.card}>
-          {/* Color strip header */}
-          {space.color && (
-            <View style={[styles.colorStrip, { backgroundColor: space.color }]} />
-          )}
-          {!space.color && (
-            <View style={[styles.colorStrip, { backgroundColor: '#666' }]} />
-          )}
-
-          {/* Type badge */}
-          <View style={styles.typeBadge}>
-            <Icon name={typeInfo.icon} style={styles.typeBadgeIcon} />
-            <Text style={styles.typeBadgeLabel}>{typeInfo.label}</Text>
-          </View>
-
-          {/* Property name */}
-          <Text style={styles.propertyName}>{space.name}</Text>
-
-          {/* Price */}
-          <View style={styles.priceContainer}>
-            <Text style={styles.priceLabel}>Prix d'achat</Text>
-            <Text style={styles.priceValue}>{formatCurrency(space.price || 0)}</Text>
-          </View>
-
-          <Text style={styles.rentHint}>
-            Loyer perçu : <Text style={styles.rentHintStrong}>{rentLabel}</Text>
-            {group ? `   •   Groupe : ${ownedAfter}/${group.length}` : ''}
-          </Text>
-          {group && ownedAfter === group.length && (
-            <Text style={[styles.tip, styles.tipGood]}><Icon name="star" size={14} color={COLORS.gold} /> Complète votre monopole !</Text>
-          )}
-          {rival && <Text style={[styles.tip, styles.tipWarn]}><Icon name="alert" size={14} color="#FF9F6B" /> Il ne manque que ce terrain à {rival.name}</Text>}
-
-          {/* Balance info */}
-          <View style={styles.balanceRow}>
-            <View style={styles.balanceItem}>
-              <Text style={styles.balanceLabel}>Votre solde</Text>
-              <Text style={styles.balanceValue}>{formatCurrency(currentPlayer.balance)}</Text>
-            </View>
-            <View style={styles.balanceDivider} />
-            <View style={styles.balanceItem}>
-              <Text style={styles.balanceLabel}>Après achat</Text>
-              <Text style={[
-                styles.balanceValue, 
-                { color: balanceAfter < 200 ? '#E10214' : COLORS.accent }
-              ]}>
-                {formatCurrency(balanceAfter)}
-              </Text>
+      <Animated.View style={[styles.wrapper, cardStyle]} pointerEvents="auto">
+        <View style={styles.content}>
+          <DeedCard space={space} />
+          <View style={styles.note}>
+            <Text style={styles.noteText}>
+              Loyer perçu {rentLabel}{group ? `, couleur ${ownedAfter} sur ${group.length}` : ''}
+            </Text>
+            {completes && <Text style={[styles.noteText, styles.noteStrong]}>Ce titre complète votre couleur</Text>}
+            {rival && <Text style={[styles.noteText, styles.noteWarn]}>Il ne manque que ce titre à {rival.name}</Text>}
+            <Text style={styles.noteText}>Il vous restera <Text style={styles.noteStrong}>{formatCurrency(balanceAfter)}</Text></Text>
+            <View style={styles.timer}>
+              <View style={[styles.timerFill, { width: `${timeLeft * 100}%` }, timeLeft < 0.35 && styles.timerLow]} />
             </View>
           </View>
-
-          {/* Timer bar */}
-          <View style={styles.timerContainer}>
-            <View style={styles.timerTrack}>
-              <View style={[styles.timerFill, { width: `${timerPercent}%`, backgroundColor: timerColor }]} />
-            </View>
-            <Text style={[styles.timerText, { color: timerColor }]}>{timeLeft}s</Text>
-          </View>
-
-          {/* Action buttons */}
-          <View style={styles.buttonRow}>
-            <TouchableOpacity
-              style={styles.buyButton}
-              onPress={buyProperty}
-              activeOpacity={0.85}
-            >
-              <Icon name="home" style={styles.buyButtonEmoji} />
-              <Text style={styles.buyButtonText}>ACHETER</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.skipButton}
-              onPress={() => skipPurchase()}
-              activeOpacity={0.85}
-              accessibilityLabel="Ne pas acheter et mettre aux enchères"
-            >
-              <Text style={styles.skipButtonText}>ENCHÈRES</Text>
-            </TouchableOpacity>
+          <View style={styles.buttons}>
+            <Button label="Enchères" onPress={() => skipPurchase()} style={styles.skip} accessibilityLabel="Ne pas acheter et mettre aux enchères" />
+            <Button kind="primary" label="Acheter" onPress={buyProperty} style={styles.buy} />
           </View>
         </View>
       </Animated.View>
@@ -194,206 +116,17 @@ export const PropertyModal = () => {
 };
 
 const styles = StyleSheet.create({
-  rentHint: {
-    color: '#DDBFA1',
-    fontSize: 13,
-    fontFamily: 'Inter_400Regular',
-    textAlign: 'center',
-    marginBottom: 10,
-  },
-  rentHintStrong: { color: COLORS.white, fontFamily: 'Inter_700Bold' },
-  tip: { fontSize: 13, fontFamily: 'Inter_700Bold', textAlign: 'center', marginBottom: 10, paddingHorizontal: 16 },
-  tipGood: { color: COLORS.gold },
-  tipWarn: { color: '#FF9F6B' },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
-    zIndex: 200,
-  },
-  modalWrapper: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 201,
-    paddingHorizontal: 24,
-  },
-  card: {
-    backgroundColor: '#341A14',
-    borderRadius: 20,
-    width: '100%',
-    maxWidth: 380,
-    overflow: 'hidden',
-    // Premium shadow
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.5,
-    shadowRadius: 24,
-    elevation: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-
-  // ── Color strip ──
-  colorStrip: {
-    height: 8,
-    width: '100%',
-  },
-
-  // ── Type badge ──
-  typeBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 20,
-    marginTop: 16,
-    gap: 6,
-  },
-  typeBadgeIcon: {
-    fontSize: 14,
-  },
-  typeBadgeLabel: {
-    color: 'rgba(255,255,255,0.6)',
-    fontSize: 12,
-    fontFamily: 'Inter_400Regular',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-
-  // ── Property name ──
-  propertyName: {
-    color: COLORS.white,
-    fontSize: 26,
-    fontFamily: 'LilitaOne_400Regular',
-    textAlign: 'center',
-    marginTop: 12,
-    paddingHorizontal: 20,
-  },
-
-  // ── Price ──
-  priceContainer: {
-    alignItems: 'center',
-    marginTop: 16,
-  },
-  priceLabel: {
-    color: 'rgba(255,240,215,0.62)',
-    fontSize: 11,
-    fontFamily: 'Inter_400Regular',
-    textTransform: 'uppercase',
-    letterSpacing: 1.5,
-  },
-  priceValue: {
-    color: COLORS.accent,
-    fontSize: 34,
-    fontFamily: 'LilitaOne_400Regular',
-    marginTop: 2,
-  },
-
-  // ── Balance ──
-  balanceRow: {
-    flexDirection: 'row',
-    marginTop: 20,
-    marginHorizontal: 20,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: 12,
-    padding: 12,
-    alignItems: 'center',
-  },
-  balanceItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  balanceDivider: {
-    width: 1,
-    height: 30,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-  },
-  balanceLabel: {
-    color: 'rgba(255,240,215,0.62)',
-    fontSize: 10,
-    fontFamily: 'Inter_400Regular',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  balanceValue: {
-    color: COLORS.white,
-    fontSize: 16,
-    fontFamily: 'Inter_700Bold',
-    marginTop: 4,
-  },
-
-  // ── Timer ──
-  timerContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: 20,
-    marginTop: 16,
-    gap: 10,
-  },
-  timerTrack: {
-    flex: 1,
-    height: 6,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  timerFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  timerText: {
-    fontSize: 14,
-    fontFamily: 'Inter_700Bold',
-    minWidth: 30,
-    textAlign: 'right',
-  },
-
-  // ── Buttons ──
-  buttonRow: {
-    flexDirection: 'row',
-    padding: 20,
-    gap: 12,
-  },
-  buyButton: {
-    flex: 2,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#1FB25A',
-    paddingVertical: 16,
-    borderRadius: 14,
-    gap: 8,
-    // Glow
-    shadowColor: '#1FB25A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  buyButtonEmoji: {
-    fontSize: 18,
-  },
-  buyButtonText: {
-    color: COLORS.white,
-    fontSize: 18,
-    fontFamily: 'LilitaOne_400Regular',
-    letterSpacing: 2,
-  },
-  skipButton: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    paddingVertical: 16,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  skipButtonText: {
-    color: 'rgba(255,240,215,0.62)',
-    fontSize: 14,
-    fontFamily: 'Inter_700Bold',
-  },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: COLORS.dim, zIndex: 200 },
+  wrapper: { ...StyleSheet.absoluteFillObject, justifyContent: 'center', alignItems: 'center', zIndex: 201, padding: 16 },
+  content: { width: '100%', maxWidth: 290, gap: 8 },
+  note: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10, borderRadius: RADIUS, backgroundColor: COLORS.paperAlt },
+  noteText: { color: COLORS.ink, fontSize: 17, lineHeight: 22, fontFamily: FONTS.regular, textAlign: 'center' },
+  noteStrong: { color: COLORS.green, fontFamily: FONTS.bold },
+  noteWarn: { color: COLORS.red, fontFamily: FONTS.bold },
+  timer: { height: 5, marginTop: 6, backgroundColor: COLORS.line },
+  timerFill: { height: '100%', backgroundColor: COLORS.green },
+  timerLow: { backgroundColor: COLORS.red },
+  buttons: { flexDirection: 'row', gap: 8 },
+  skip: { flex: 1 },
+  buy: { flex: 1.5 },
 });

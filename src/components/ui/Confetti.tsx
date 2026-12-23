@@ -5,8 +5,8 @@ import Animated, {
 } from 'react-native-reanimated';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
-// Drapeau malgache + or
-const CONFETTI_COLORS = ['#FFFFFF', '#E10214', '#1FB25A', '#F5C842'];
+// Couleurs du jeu
+const CONFETTI_COLORS = ['#FFFFFF', '#C4222A', '#177A41', '#F3B72E'];
 
 const Piece = ({ index }: { index: number }) => {
   const p = useMemo(() => ({

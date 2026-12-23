@@ -1,14 +1,14 @@
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Image } from 'react-native';
+import { StyleSheet, View, Text } from 'react-native';
 import { TURN_TIMEOUT_MS, useGameStore } from '../../store/useGameStore';
 import { COLOR_GROUPS } from '../../constants';
-import { TOKEN_IMAGES } from '../../constants/tokens';
 import { playerColor } from '../../constants/players';
 import { AUCTION_STEPS, getSpace } from '../../engine/rules';
 import { useGameLayout } from '../../hooks/useGameLayout';
 import { formatCurrency } from '../../utils/mathHelpers';
-import { COLORS, FONTS, BORDER_RADIUS } from '../../styles/theme';
-import { Icon } from './Icon';
+import { COLORS, FONTS, LIFT, RADIUS } from '../../styles/theme';
+import { MiniDeed } from './DeedCard';
+import { Button, TokenDisc } from './kit';
 
 /** Vente en cours, visible par tous. Les boutons n'apparaissent qu'au joueur local encore en lice. */
 export const AuctionPanel = () => {
@@ -44,128 +44,81 @@ export const AuctionPanel = () => {
 
   return (
     <View style={[styles.container, isWide && styles.containerWide]} pointerEvents="auto">
-      <View style={[styles.strip, { backgroundColor: space.color ?? COLORS.surfaceBorder }]} />
-      <View style={styles.body}>
-        <View style={styles.header}>
-          <Icon name="gavel" size={26} color={COLORS.gold} />
-          <View style={styles.headerText}>
-            <Text style={styles.name} numberOfLines={2}>{space.name}</Text>
-            <Text style={styles.price}>Prix normal : {formatCurrency(space.price ?? 0)}</Text>
-          </View>
-          <View style={styles.bidBox}>
-            <Text style={styles.bid}>{auction.bid > 0 ? formatCurrency(auction.bid) : 'Sans offre'}</Text>
-            {leader && <Text style={styles.leader} numberOfLines={1}>{leader.id === me?.id ? 'Vous' : leader.name}</Text>}
-          </View>
+      <View style={styles.header}>
+        <View style={styles.deed}><MiniDeed space={space} width={78} /></View>
+        <View style={styles.headerText}>
+          <Text style={styles.label}>Prix normal {formatCurrency(space.price ?? 0)}</Text>
+          <Text style={styles.bid}>{auction.bid > 0 ? formatCurrency(auction.bid) : 'Aucune offre'}</Text>
+          {leader && <Text style={styles.label} numberOfLines={1}>offerts par {leader.id === me?.id ? 'vous' : leader.name}</Text>}
+          {hint && <Text style={styles.hint}>{hint}</Text>}
         </View>
-        {hint && <Text style={styles.hint}>{hint}</Text>}
+      </View>
 
-        <View style={styles.bidders}>
-          {players.map((p, i) => {
-            const out = !auction.activeIds.includes(p.id);
+      <View style={styles.bidders}>
+        {players.map((p, i) => {
+          const out = !auction.activeIds.includes(p.id);
+          return (
+            <View
+              key={p.id}
+              style={[styles.bidder, p.id === auction.turnId && styles.bidderTurn, out && styles.bidderOut]}
+              accessibilityLabel={`${p.name}${out ? ', hors de la vente' : ''}`}
+            >
+              <TokenDisc avatar={p.avatar} isBot={p.isBot} color={playerColor(i)} size={30} />
+            </View>
+          );
+        })}
+      </View>
+      <Text style={[styles.status, isMyTurn && styles.statusMine]}>{status}</Text>
+      <View style={styles.timer}>
+        {timeLeft !== null && (
+          <View style={[styles.timerFill, { width: `${timeLeft * 100}%` }, timeLeft < 0.35 && styles.timerLow]} />
+        )}
+      </View>
+
+      {amIn && (
+        <View style={styles.row}>
+          <Button style={styles.pass} label="Se retirer" disabled={!isMyTurn} onPress={() => passAuction(me.id)} />
+          {AUCTION_STEPS.map(step => {
+            const amount = auction.bid + step;
             return (
-              <View
-                key={p.id}
-                style={[styles.token, { borderColor: playerColor(i) }, p.id === auction.turnId && styles.tokenTurn, out && styles.tokenOut]}
-                accessibilityLabel={`${p.name}${out ? ', hors de la vente' : ''}`}
-              >
-                {TOKEN_IMAGES[p.avatar]
-                  ? <Image source={TOKEN_IMAGES[p.avatar]} style={styles.tokenImage} />
-                  : <Icon name={p.isBot ? 'robot' : 'account'} size={18} color={COLORS.ink} />}
-              </View>
+              <Button
+                key={step}
+                kind="primary"
+                style={styles.raise}
+                label={`${amount}`}
+                detail={`+${step}`}
+                disabled={!isMyTurn || amount > me.balance}
+                onPress={() => placeBid(me.id, amount)}
+                accessibilityLabel={`Proposer ${amount} AR`}
+              />
             );
           })}
         </View>
-
-        <Text style={[styles.status, isMyTurn && styles.statusMine]}>{status}</Text>
-        <View style={styles.timer}>
-          {timeLeft !== null && (
-            <View style={[styles.timerFill, { width: `${timeLeft * 100}%` }, timeLeft < 0.35 && styles.timerLow]} />
-          )}
-        </View>
-
-        {amIn && (
-          <View style={styles.row}>
-            {AUCTION_STEPS.map(step => {
-              const amount = auction.bid + step;
-              const enabled = isMyTurn && amount <= me.balance;
-              return (
-                <TouchableOpacity
-                  key={step}
-                  style={[styles.raise, !enabled && styles.disabled]}
-                  disabled={!enabled}
-                  onPress={() => placeBid(me.id, amount)}
-                  activeOpacity={0.8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Proposer ${amount} AR`}
-                >
-                  <Text style={styles.raiseAmount}>{amount}</Text>
-                  <Text style={styles.raiseStep}>+{step}</Text>
-                </TouchableOpacity>
-              );
-            })}
-            <TouchableOpacity
-              style={[styles.pass, !isMyTurn && styles.disabled]}
-              disabled={!isMyTurn}
-              onPress={() => passAuction(me.id)}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-            >
-              <Text style={styles.passText}>Se retirer</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </View>
+      )}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    width: 380,
-    maxWidth: '96%',
-    marginBottom: 8,
-    borderRadius: BORDER_RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.surfaceBorder,
-    backgroundColor: COLORS.surface,
-    overflow: 'hidden',
-  },
+  container: { width: 380, maxWidth: '96%', padding: 12, borderRadius: RADIUS, backgroundColor: COLORS.paper, ...LIFT },
   // Au-dessus des cases du bas, le plateau étant entier à l'écran
-  containerWide: { marginBottom: '16%' },
-  strip: { height: 8 },
-  body: { padding: 12 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  containerWide: { marginBottom: '20%' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  deed: { transform: [{ rotate: '-4deg' }] },
   headerText: { flex: 1 },
-  name: { color: COLORS.white, fontSize: 18, fontFamily: FONTS.display },
-  price: { color: COLORS.textSecondary, fontSize: 12, fontFamily: 'Inter_400Regular', marginTop: 2 },
-  bidBox: { alignItems: 'flex-end', maxWidth: '40%' },
-  bid: { color: COLORS.gold, fontSize: 22, fontFamily: FONTS.display },
-  leader: { color: COLORS.textSecondary, fontSize: 12, fontFamily: 'Inter_700Bold' },
-  hint: { color: COLORS.gold, fontSize: 13, fontFamily: 'Inter_700Bold', marginTop: 8 },
-  bidders: { flexDirection: 'row', justifyContent: 'center', gap: 4, marginTop: 12 },
-  token: {
-    width: 30, height: 30, borderRadius: 15, borderWidth: 2,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paper,
-  },
-  tokenTurn: { transform: [{ scale: 1.18 }], borderColor: COLORS.gold, borderWidth: 3 },
-  tokenOut: { opacity: 0.3 },
-  tokenImage: { width: 20, height: 20, resizeMode: 'contain' },
-  status: { color: COLORS.textSecondary, fontSize: 14, fontFamily: 'Inter_700Bold', textAlign: 'center', marginTop: 10 },
-  statusMine: { color: COLORS.white },
-  timer: { height: 5, borderRadius: 3, marginTop: 8, overflow: 'hidden', backgroundColor: COLORS.background },
-  timerFill: { height: '100%', borderRadius: 3, backgroundColor: COLORS.gold },
-  timerLow: { backgroundColor: COLORS.danger },
-  row: { flexDirection: 'row', gap: 6, marginTop: 12 },
-  raise: {
-    flex: 1, minHeight: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: COLORS.gold, borderBottomWidth: 4, borderBottomColor: COLORS.goldDark,
-  },
-  raiseAmount: { color: COLORS.ink, fontSize: 18, fontFamily: FONTS.display },
-  raiseStep: { color: COLORS.ink, fontSize: 11, fontFamily: 'Inter_700Bold' },
-  pass: {
-    flex: 1.2, minHeight: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: COLORS.surfaceAlt, borderWidth: 1, borderColor: COLORS.surfaceBorder,
-  },
-  passText: { color: COLORS.white, fontSize: 13, fontFamily: 'Inter_700Bold' },
-  disabled: { opacity: 0.4 },
+  label: { color: COLORS.inkSoft, fontSize: 17, fontFamily: FONTS.regular },
+  bid: { color: COLORS.ink, fontSize: 36, lineHeight: 40, fontFamily: FONTS.bold },
+  hint: { color: COLORS.green, fontSize: 16, fontFamily: FONTS.bold },
+  bidders: { flexDirection: 'row', justifyContent: 'center', gap: 1, marginTop: 10 },
+  bidder: { padding: 3, borderRadius: 20 },
+  bidderTurn: { backgroundColor: COLORS.yellow },
+  bidderOut: { opacity: 0.25 },
+  status: { color: COLORS.inkSoft, fontSize: 17, fontFamily: FONTS.regular, textAlign: 'center', marginTop: 4 },
+  statusMine: { color: COLORS.ink, fontFamily: FONTS.bold },
+  timer: { height: 5, marginTop: 6, backgroundColor: COLORS.line },
+  timerFill: { height: '100%', backgroundColor: COLORS.green },
+  timerLow: { backgroundColor: COLORS.red },
+  row: { flexDirection: 'row', gap: 6, marginTop: 10 },
+  raise: { flex: 1, paddingHorizontal: 2 },
+  pass: { flex: 1.3, paddingHorizontal: 4 },
 });

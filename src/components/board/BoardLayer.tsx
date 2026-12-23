@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View, Text, Image } from 'react-native';
+import { StyleSheet, View, Image } from 'react-native';
 import { STATIC_BOARD } from '../../constants';
 import { BOARD_SIZE, CORNER_TILE_SIZE, getTileLayout } from '../../utils/mathHelpers';
 import { COLORS } from '../../styles/theme';
@@ -14,9 +14,6 @@ import { OwnershipPlaques } from './OwnershipPlaques';
 export const BoardLayer = () => {
   return (
     <View style={styles.board}>
-      {/* Cadre en palissandre */}
-      <View style={styles.frame} />
-
       {/* Center area — custom central board image */}
       <View style={styles.centerArea}>
         <Image
@@ -42,24 +39,14 @@ const styles = StyleSheet.create({
   board: {
     width: BOARD_SIZE,
     height: BOARD_SIZE,
-    backgroundColor: COLORS.surface,
-    position: 'relative',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 14,
-  },
-  frame: {
-    position: 'absolute',
-    top: -12,
-    left: -12,
-    right: -12,
-    bottom: -12,
-    borderRadius: 14,
+    backgroundColor: COLORS.ink,
     borderWidth: 2,
-    borderColor: COLORS.gold,
-    backgroundColor: COLORS.surface,
+    borderColor: COLORS.ink,
+    shadowColor: '#2A0709',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    elevation: 12,
   },
   centerArea: {
     position: 'absolute',
@@ -69,9 +56,6 @@ const styles = StyleSheet.create({
     bottom: CORNER_TILE_SIZE,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: 'rgba(0,0,0,0.15)',
-    borderRadius: 6,
     backgroundColor: COLORS.paper,
     overflow: 'hidden',
   },

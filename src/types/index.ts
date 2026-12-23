@@ -5,6 +5,7 @@ export type TurnPhase =
   | 'ANIMATING_MOVEMENT'   // Pion en mouvement (UI prend le relais)
   | 'RESOLVING_SPACE'      // Calcul de la case d'arrivée
   | 'WAITING_FOR_DECISION' // Attente du choix d'achat (Modale UI)
+  | 'IN_DEBT'              // Solde négatif : le joueur doit vendre ou hypothéquer
   | 'END_OF_TURN'          // Transition vers le joueur suivant
   | 'GAME_OVER';           // Fin de partie — un seul joueur reste
 
@@ -44,6 +45,9 @@ export interface GameState {
   chanceDeck: number[];
   communityChestDeck: number[];
   activeTradeOffer: TradeOffer | null;
+  debtCreditorId: string | null; // Créancier de la dette en cours (null = banque)
+  rollCount: number;             // Incrémenté à chaque lancer, déclenche l'animation des dés
+  winnerId: string | null;
 }
 
 export interface GameLogEntry {

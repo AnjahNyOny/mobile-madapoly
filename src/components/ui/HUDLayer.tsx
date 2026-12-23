@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, SafeAreaView, Platform, StatusBar, ScrollView, Image } from 'react-native';
 import { useGameStore } from '../../store/useGameStore';
 import { COLORS, SPACING, BORDER_RADIUS } from '../../styles/theme';
@@ -8,6 +8,8 @@ import { PropertyModal } from './PropertyModal';
 import { EventToast } from './EventToast';
 import { DisconnectModal } from './DisconnectModal';
 import { JailPanel } from './JailPanel';
+import { DebtPanel } from './DebtPanel';
+import { Confetti } from './Confetti';
 import { SettingsButton } from './ForfeitButton';
 import { GameLogPanel } from './GameLogPanel';
 import { PlayerPropertiesModal } from './PlayerPropertiesModal';
@@ -15,9 +17,9 @@ import { PropertyDetailModal } from './PropertyDetailModal';
 import { CardModal } from './CardModal';
 import { TradeModal } from './TradeModal';
 import { NetworkManager } from '../../network/NetworkManager';
+import { buildableIds, computeNetWorth } from '../../engine/rules';
+import { formatCurrency } from '../../utils/mathHelpers';
 import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withSequence, withTiming, Easing, interpolateColor } from 'react-native-reanimated';
-
-const HALO_COLORS = ['#D0021B', '#007A3D', '#FFFFFF'] as const;
 
 const AnimatedHalo = () => {
   const colorProgress = useSharedValue(0);
@@ -46,6 +48,18 @@ const AnimatedHalo = () => {
   );
 };
 
+/** Bouton de la barre du bas : l'icône et son libellé sont cliquables. */
+const BarButton = ({ icon, label, onPress, ready }: {
+  icon: string; label: string; onPress: () => void; ready?: boolean;
+}) => (
+  <TouchableOpacity style={styles.sideControl} onPress={onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={label}>
+    <View style={[styles.actionCircleBtn, ready && styles.actionCircleBtnReady]}>
+      <Text style={styles.actionCircleIcon}>{icon}</Text>
+    </View>
+    <Text style={[styles.actionCircleLabel, ready && styles.actionCircleLabelReady]}>{label}</Text>
+  </TouchableOpacity>
+);
+
 /**
  * HUDLayer is an absolute overlay on top of the entire GameScreen.
  * It uses pointerEvents='box-none' so that touch events pass through
@@ -61,7 +75,6 @@ export const HUDLayer = () => {
   const players = useGameStore((s) => s.players);
   const currentPlayerIndex = useGameStore((s) => s.currentPlayerIndex);
   const turnPhase = useGameStore((s) => s.turnPhase);
-  const lastDiceRoll = useGameStore((s) => s.lastDiceRoll);
   const rollDice = useGameStore((s) => s.rollDice);
   const localPlayerId = useGameStore(s => s.localPlayerId);
   const networkRole = useGameStore(s => s.networkRole);
@@ -72,7 +85,10 @@ export const HUDLayer = () => {
   const turnTimeRemaining = useGameStore(s => s.turnTimeRemaining);
   const [isTradeModalOpen, setIsTradeModalOpen] = React.useState(false);
   const [chronoDisplay, setChronoDisplay] = useState<string | null>(null);
-  const [isRolling, setIsRolling] = useState(false);
+  const board = useGameStore(s => s.board);
+  const winnerId = useGameStore(s => s.winnerId);
+  const openProperties = useGameStore(s => s.setSelectedPlayerIdForProps);
+  const playersScrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
     if (!chronoEndTime) { setChronoDisplay(null); return; }
@@ -101,15 +117,27 @@ export const HUDLayer = () => {
   const isLocalPlayerTurn = isHostOrLocal
     ? !currentPlayer?.isBot && !isRemoteClientPlayer
     : currentPlayer?.id === localPlayerId;
-  const canRoll = turnPhase === 'WAITING_FOR_DICE' && isLocalPlayerTurn && !isRolling;
+  const canRoll = turnPhase === 'WAITING_FOR_DICE' && isLocalPlayerTurn;
   const isGameOver = turnPhase === 'GAME_OVER';
   const isBotDecision = turnPhase === 'WAITING_FOR_DECISION' && currentPlayer?.isBot;
   const isJailDecision = turnPhase === 'IN_JAIL_DECISION';
   const isLocalJailDecision = isJailDecision && isLocalPlayerTurn;
   const isBotJailDecision = isJailDecision && currentPlayer?.isBot;
 
-  // Find the winner for GAME_OVER display
-  const winner = isGameOver ? players.find(p => !p.isBankrupt) : null;
+  // Classement final par fortune (argent + biens)
+  const winner = isGameOver ? players.find(p => p.id === winnerId) : null;
+  const didIWin = !!winner && winner.id === localPlayerId;
+  const ranking = isGameOver
+    ? [...players].sort((a, b) => computeNetWorth(b, board) - computeNetWorth(a, board))
+    : [];
+
+  const me = players.find(p => p.id === localPlayerId);
+  const canBuildNow = isLocalPlayerTurn && !!me && !isGameOver && buildableIds(me, board).length > 0;
+
+  // Garde la carte du joueur actif visible quand la liste dépasse l'écran
+  useEffect(() => {
+    playersScrollRef.current?.scrollTo({ x: Math.max(0, currentPlayerIndex * 146 - 100), animated: true });
+  }, [currentPlayerIndex]);
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
@@ -167,11 +195,20 @@ export const HUDLayer = () => {
           {isGameOver && winner && (
             <View style={styles.gameOverBanner} pointerEvents="auto">
               <Text style={styles.gameOverCrown}>👑</Text>
-              <Text style={styles.gameOverTitle}>VICTOIRE !</Text>
-              <Text style={styles.gameOverName}>{winner.name}</Text>
-              <Text style={styles.gameOverBalance}>
-                Fortune finale : {winner.balance.toLocaleString()} AR
-              </Text>
+              <Text style={styles.gameOverTitle}>{didIWin ? 'VICTOIRE !' : 'PARTIE FINIE'}</Text>
+              <Text style={styles.gameOverName}>{didIWin ? 'Bravo !' : `${winner.name} l'emporte`}</Text>
+              <View style={styles.ranking}>
+                {ranking.map((p, i) => (
+                  <View key={p.id} style={styles.rankingRow}>
+                    <Text style={[styles.rankingText, p.id === localPlayerId && styles.rankingMe]} numberOfLines={1}>
+                      {i + 1}. {p.name}
+                    </Text>
+                    <Text style={[styles.rankingText, p.id === localPlayerId && styles.rankingMe]}>
+                      {p.isBankrupt ? 'Faillite' : formatCurrency(computeNetWorth(p, board))}
+                    </Text>
+                  </View>
+                ))}
+              </View>
 
               <View style={styles.gameOverActions}>
                 {isHostOrLocal && (
@@ -211,17 +248,17 @@ export const HUDLayer = () => {
           <View style={styles.centerControl} pointerEvents="auto">
             {!isGameOver && (
               <View style={styles.diceContainer}>
-                <DiceDisplay diceRoll={lastDiceRoll} isRolling={isRolling} />
+                <DiceDisplay />
               </View>
             )}
             
             {/* Status messages in center */}
-            {!canRoll && !isGameOver && !isJailDecision && turnPhase !== 'END_OF_TURN' && turnPhase !== 'WAITING_FOR_DECISION' && (
+            {((turnPhase === 'WAITING_FOR_DICE' && !isLocalPlayerTurn) || (turnPhase === 'IN_DEBT' && !isLocalPlayerTurn)) && (
               <View style={styles.phaseIndicator}>
                 <Text style={styles.phaseText}>
-                  {turnPhase === 'ANIMATING_MOVEMENT' && '⏳ Déplacement...'}
-                  {turnPhase === 'RESOLVING_SPACE' && '🔍 Résolution...'}
-                  {turnPhase === 'WAITING_FOR_DICE' && !isLocalPlayerTurn && `⏳ ${currentPlayer?.name || 'Joueur'} réfléchit...`}
+                  {turnPhase === 'IN_DEBT'
+                    ? `🆘 ${currentPlayer?.name} cherche de l'argent…`
+                    : `⏳ ${currentPlayer?.name || 'Joueur'} réfléchit…`}
                 </Text>
               </View>
             )}
@@ -236,11 +273,13 @@ export const HUDLayer = () => {
               </View>
             )}
             {isLocalJailDecision && <JailPanel />}
+            {turnPhase === 'IN_DEBT' && isLocalPlayerTurn && <DebtPanel />}
           </View>
 
           {/* Players Row */}
           <View style={styles.playersWrapper} pointerEvents="auto">
             <ScrollView 
+              ref={playersScrollRef}
               horizontal 
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.playersScrollContent}
@@ -250,6 +289,7 @@ export const HUDLayer = () => {
                 <View key={player.id} style={styles.playerCardContainer}>
                   <PlayerCard
                     player={player}
+                    index={index}
                     isActive={index === currentPlayerIndex}
                   />
                   {/* Timer display under active player card */}
@@ -271,24 +311,20 @@ export const HUDLayer = () => {
       {/* ─── BOTTOM BAR (Stretches to absolute bottom) ─── */}
       <View style={styles.bottomBar} pointerEvents="box-none">
         <View style={styles.controlsRow} pointerEvents="box-none">
-          {/* Left: Log */}
-          <View style={styles.sideControl} pointerEvents="auto">
-            <TouchableOpacity style={styles.actionCircleBtn} onPress={() => setIsGameLogOpen(true)} activeOpacity={0.7}>
-              <Text style={styles.actionCircleIcon}>📜</Text>
-            </TouchableOpacity>
-            <Text style={styles.actionCircleLabel}>Logs</Text>
-          </View>
+          <BarButton icon="📜" label="Journal" onPress={() => setIsGameLogOpen(true)} />
+          <BarButton
+            icon={canBuildNow ? '🏗️' : '🏠'}
+            label={canBuildNow ? 'Construire' : 'Mes biens'}
+            ready={canBuildNow}
+            onPress={() => localPlayerId && openProperties(localPlayerId)}
+          />
 
           {/* Center: Roll Button (if available) */}
           <View style={styles.bottomCenterControl} pointerEvents="auto">
             {canRoll && !isGameOver && (
               <TouchableOpacity
                 style={styles.rollButton}
-                onPress={() => {
-                  if (isRolling) return;
-                  setIsRolling(true);
-                  setTimeout(() => { rollDice(true); setIsRolling(false); }, 800);
-                }}
+                onPress={() => rollDice(true)}
                 activeOpacity={0.8}
               >
                 <Text style={styles.rollButtonIcon}>🎲</Text>
@@ -297,15 +333,11 @@ export const HUDLayer = () => {
             )}
           </View>
 
-          {/* Right: Trade */}
-          <View style={styles.sideControl} pointerEvents="auto">
-            <TouchableOpacity style={styles.actionCircleBtn} onPress={() => setIsTradeModalOpen(true)} activeOpacity={0.7}>
-              <Text style={styles.actionCircleIcon}>🤝</Text>
-            </TouchableOpacity>
-            <Text style={styles.actionCircleLabel}>Échange</Text>
-          </View>
+          <BarButton icon="🤝" label="Échange" onPress={() => setIsTradeModalOpen(true)} />
         </View>
       </View>
+
+      {didIWin && <Confetti />}
 
       {/* ─── PROPERTY MODAL (full-screen overlay for human decisions) ─── */}
       <PropertyModal />
@@ -478,7 +510,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: SPACING.md,
+    paddingHorizontal: SPACING.sm,
     width: '100%',
   },
   bottomCenterControl: {
@@ -487,7 +519,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sideControl: {
-    width: 60,
+    width: 66,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -507,6 +539,7 @@ const styles = StyleSheet.create({
     flexGrow: 0,
   },
   playersScrollContent: {
+    paddingTop: 16, // place pour les montants gagnés ou perdus
     paddingHorizontal: SPACING.md,
     gap: 6,
     alignItems: 'center',
@@ -529,12 +562,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 4,
   },
+  actionCircleBtnReady: {
+    backgroundColor: 'rgba(34, 197, 94, 0.25)',
+    borderColor: COLORS.success,
+  },
+  actionCircleLabelReady: {
+    color: COLORS.success,
+  },
   actionCircleIcon: {
     fontSize: 20,
   },
   actionCircleLabel: {
-    color: 'rgba(255,255,255,0.6)',
-    fontSize: 10,
+    color: 'rgba(255,255,255,0.75)',
+    fontSize: 11,
     fontFamily: 'Inter_600SemiBold',
     textAlign: 'center',
   },
@@ -589,17 +629,19 @@ const styles = StyleSheet.create({
     borderRadius: BORDER_RADIUS.md,
   },
   phaseText: {
-    color: COLORS.textSecondary,
+    color: '#D8D8E6',
     fontSize: 14,
     fontFamily: 'Inter_400Regular',
   },
 
   // ─── GAME OVER BANNER ───
   gameOverBanner: {
+    alignSelf: 'center',
+    marginTop: 24,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(18, 18, 18, 0.95)',
-    paddingVertical: 30,
+    paddingVertical: 24,
     paddingHorizontal: 40,
     borderRadius: 24,
     borderWidth: 2,
@@ -617,9 +659,9 @@ const styles = StyleSheet.create({
   },
   gameOverTitle: {
     color: '#FEDB01',
-    fontSize: 32,
+    fontSize: 28,
     fontFamily: 'Inter_900Black',
-    letterSpacing: 4,
+    letterSpacing: 2,
   },
   gameOverName: {
     color: COLORS.white,
@@ -627,11 +669,24 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_700Bold',
     marginTop: 8,
   },
-  gameOverBalance: {
-    color: COLORS.textSecondary,
+  ranking: {
+    width: 230,
+    marginTop: 16,
+    gap: 6,
+  },
+  rankingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  rankingText: {
+    flexShrink: 1,
+    color: '#C9C9DA',
     fontSize: 14,
-    fontFamily: 'Inter_400Regular',
-    marginTop: 6,
+    fontFamily: 'Inter_600SemiBold',
+  },
+  rankingMe: {
+    color: COLORS.gold,
   },
   gameOverActions: {
     marginTop: 24,
@@ -677,20 +732,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   timerContainer: {
-    backgroundColor: 'rgba(18, 18, 18, 0.8)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    // Posé sur la carte : son apparition ne décale pas l'interface
+    position: 'absolute',
+    top: -16,
+    left: 10,
+    backgroundColor: '#121212',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
     borderRadius: BORDER_RADIUS.sm,
-    marginTop: 4,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: 'rgba(255,255,255,0.2)',
   },
   timerUrgent: {
     backgroundColor: 'rgba(225, 29, 20, 0.8)',
     borderColor: 'rgba(225, 29, 20, 0.3)',
   },
   timerText: {
-    color: COLORS.textSecondary,
+    color: COLORS.white,
     fontSize: 11,
     fontFamily: 'Inter_600SemiBold',
   },

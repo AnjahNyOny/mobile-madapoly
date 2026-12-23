@@ -1,67 +1,17 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Image } from 'react-native';
+import { TOKEN_IMAGES } from '../../constants/tokens';
+import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
+import { playerColor } from '../../constants/players';
+import { formatCurrency } from '../../utils/mathHelpers';
 import { useGameStore } from '../../store/useGameStore';
 import { Player } from '../../types';
 import { COLORS, SPACING, BORDER_RADIUS } from '../../styles/theme';
 
-const TOKEN_IMAGES: Record<string, any> = {
-  'lemur-madagascar': require('../../../assets/images/tokens/lemur-madagascar.png'),
-  'cow':              require('../../../assets/images/tokens/cow.png'),
-  'chameleon':        require('../../../assets/images/tokens/chameleon.png'),
-  'crocodile':        require('../../../assets/images/tokens/crocodile.png'),
-  'eagle':            require('../../../assets/images/tokens/eagle.png'),
-  'lion':             require('../../../assets/images/tokens/lion.png'),
-  'turtle':           require('../../../assets/images/tokens/turtle.png'),
-  'frog':             require('../../../assets/images/tokens/frog.png'),
-  'angler-fish':      require('../../../assets/images/tokens/angler-fish.png'),
-  'anteater':         require('../../../assets/images/tokens/anteater.png'),
-  'baboon':           require('../../../assets/images/tokens/baboon.png'),
-  'bear':             require('../../../assets/images/tokens/bear.png'),
-  'beaver':           require('../../../assets/images/tokens/beaver.png'),
-  'bee':              require('../../../assets/images/tokens/bee.png'),
-  'bison':            require('../../../assets/images/tokens/bison.png'),
-  'boar':             require('../../../assets/images/tokens/boar.png'),
-  'butterfly':        require('../../../assets/images/tokens/butterfly.png'),
-  'capybara':         require('../../../assets/images/tokens/capybara.png'),
-  'cat':              require('../../../assets/images/tokens/cat.png'),
-  'chimpanzee':       require('../../../assets/images/tokens/chimpanzee.png'),
-  'crab':             require('../../../assets/images/tokens/crab.png'),
-  'deer':             require('../../../assets/images/tokens/deer.png'),
-  'dolphin':          require('../../../assets/images/tokens/dolphin.png'),
-  'dove':             require('../../../assets/images/tokens/dove.png'),
-  'elephant':         require('../../../assets/images/tokens/elephant.png'),
-  'fennec':           require('../../../assets/images/tokens/fennec.png'),
-  'fox':              require('../../../assets/images/tokens/fox.png'),
-  'goat':             require('../../../assets/images/tokens/goat.png'),
-  'goldfish':         require('../../../assets/images/tokens/goldfish.png'),
-  'guinea-pig':       require('../../../assets/images/tokens/guinea-pig.png'),
-  'hedgehog':         require('../../../assets/images/tokens/hedgehog.png'),
-  'hippopotamus':     require('../../../assets/images/tokens/hippopotamus.png'),
-  'horse':            require('../../../assets/images/tokens/horse.png'),
-  'hyena':            require('../../../assets/images/tokens/hyena.png'),
-  'kangaroo':         require('../../../assets/images/tokens/kangaroo.png'),
-  'koala':            require('../../../assets/images/tokens/koala.png'),
-  'llama':            require('../../../assets/images/tokens/llama.png'),
-  'mouse':            require('../../../assets/images/tokens/mouse.png'),
-  'owl':              require('../../../assets/images/tokens/owl.png'),
-  'panda-bear-panda': require('../../../assets/images/tokens/panda-bear-panda.png'),
-  'penguin-bird':     require('../../../assets/images/tokens/penguin-bird.png'),
-  'pig':              require('../../../assets/images/tokens/pig.png'),
-  'rabbit':           require('../../../assets/images/tokens/rabbit.png'),
-  'raccoon':          require('../../../assets/images/tokens/raccoon.png'),
-  'shark':            require('../../../assets/images/tokens/shark.png'),
-  'sheep':            require('../../../assets/images/tokens/sheep.png'),
-  'sloth':            require('../../../assets/images/tokens/sloth.png'),
-  'snake':            require('../../../assets/images/tokens/snake.png'),
-  'spider':           require('../../../assets/images/tokens/spider.png'),
-  'squirrel':         require('../../../assets/images/tokens/squirrel.png'),
-  'tiger':            require('../../../assets/images/tokens/tiger.png'),
-  'wolf':             require('../../../assets/images/tokens/wolf.png'),
-};
-
 interface PlayerCardProps {
   player: Player;
   isActive: boolean;
+  index: number;
 }
 
 /**
@@ -69,26 +19,49 @@ interface PlayerCardProps {
  * Name, Balance, and jail icon if applicable.
  * The active player's card is visually highlighted.
  */
-export const PlayerCard = React.memo(({ player, isActive }: PlayerCardProps) => {
+export const PlayerCard = React.memo(({ player, isActive, index }: PlayerCardProps) => {
   const isBankrupt = player.isBankrupt;
   const setSelectedPlayerIdForProps = useGameStore(s => s.setSelectedPlayerIdForProps);
-  
-  
+  const color = playerColor(index);
+
+  // Montant gagné ou perdu, affiché brièvement au-dessus de la carte
+  const previousBalance = useRef(player.balance);
+  const [delta, setDelta] = useState<{ amount: number; key: number } | null>(null);
+  useEffect(() => {
+    const amount = player.balance - previousBalance.current;
+    previousBalance.current = player.balance;
+    if (amount === 0 || isBankrupt) return;
+    setDelta({ amount, key: Date.now() });
+    const timer = setTimeout(() => setDelta(null), 1500);
+    return () => clearTimeout(timer);
+  }, [player.balance, isBankrupt]);
+
   return (
     <TouchableOpacity 
       activeOpacity={0.8}
       onPress={() => setSelectedPlayerIdForProps(player.id)}
       style={[
         styles.card,
-        isActive && !isBankrupt && styles.cardActive,
+        isActive && !isBankrupt && [styles.cardActive, { borderColor: color }],
         isBankrupt && styles.cardBankrupt,
       ]}
     >
-      {/* Active indicator dot */}
-      {isActive && !isBankrupt && <View style={styles.activeDot} />}
+      {delta && (
+        <Animated.View
+          key={delta.key}
+          entering={FadeInDown.duration(220)}
+          exiting={FadeOutUp.duration(300)}
+          style={[styles.delta, delta.amount > 0 ? styles.deltaGain : styles.deltaLoss]}
+          pointerEvents="none"
+        >
+          <Text style={styles.deltaText}>
+            {delta.amount > 0 ? '+' : '−'}{formatCurrency(Math.abs(delta.amount))}
+          </Text>
+        </Animated.View>
+      )}
 
       {/* Player avatar circle */}
-      <View style={[styles.avatar, isActive && !isBankrupt && styles.avatarActive]}>
+      <View style={[styles.avatar, { borderColor: color }]}>
         {isBankrupt ? (
           <Text style={styles.avatarText}>💀</Text>
         ) : TOKEN_IMAGES[player.avatar] ? (
@@ -120,7 +93,7 @@ export const PlayerCard = React.memo(({ player, isActive }: PlayerCardProps) => 
           isActive && !isBankrupt && styles.balanceActive,
           isBankrupt && styles.balanceBankrupt,
         ]}>
-          {isBankrupt ? 'FAILLITE' : `${player.balance.toLocaleString()} AR`}
+          {isBankrupt ? 'FAILLITE' : formatCurrency(player.balance)}
         </Text>
       </View>
     </TouchableOpacity>
@@ -147,32 +120,34 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   cardActive: {
-    backgroundColor: 'rgba(225, 2, 20, 0.15)',
-    borderColor: COLORS.primary,
-    borderWidth: 1.5,
+    backgroundColor: 'rgba(18, 18, 18, 0.96)',
+    borderWidth: 2,
   },
-  activeDot: {
+  delta: {
     position: 'absolute',
-    top: -3,
-    right: -3,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: COLORS.secondary,
-    borderWidth: 1.5,
-    borderColor: COLORS.background,
+    top: -14,
+    right: 6,
+    zIndex: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  deltaGain: { backgroundColor: '#15803D' },
+  deltaLoss: { backgroundColor: '#C81E1E' },
+  deltaText: {
+    color: COLORS.white,
+    fontSize: 12,
+    fontFamily: 'Inter_900Black',
   },
   avatar: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 2,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 8,
-  },
-  avatarActive: {
-    backgroundColor: 'rgba(225, 2, 20, 0.25)',
   },
   avatarText: {
     fontSize: 16,
@@ -191,7 +166,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   name: {
-    color: COLORS.textSecondary,
+    color: '#C9C9DA',
     fontSize: 12,
     fontFamily: 'Inter_400Regular',
   },
@@ -207,7 +182,7 @@ const styles = StyleSheet.create({
     color: '#ff9500', // Orange pour indiquer l'avertissement
   },
   balance: {
-    color: COLORS.textSecondary,
+    color: '#C9C9DA',
     fontSize: 14,
     fontFamily: 'Inter_700Bold',
   },

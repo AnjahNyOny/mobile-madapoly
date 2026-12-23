@@ -11,25 +11,25 @@ import { useGameStore } from '../store/useGameStore';
 export const useGameHaptics = () => {
   const turnPhase = useGameStore((s) => s.turnPhase);
   const lastEvent = useGameStore((s) => s.lastEvent);
-  const lastDiceRoll = useGameStore((s) => s.lastDiceRoll);
+  const rollCount = useGameStore((s) => s.rollCount);
 
   // Refs to prevent double-firing
   const prevTurnPhase = useRef(turnPhase);
-  const prevDiceRoll = useRef(lastDiceRoll);
+  const prevRollCount = useRef(rollCount);
   const prevEventStr = useRef(lastEvent ? JSON.stringify(lastEvent) : null);
 
   // 1. Impact moyen : Lancer des dés
   useEffect(() => {
-    if (lastDiceRoll && lastDiceRoll !== prevDiceRoll.current) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      prevDiceRoll.current = lastDiceRoll;
+    if (rollCount > prevRollCount.current) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     }
-  }, [lastDiceRoll]);
+    prevRollCount.current = rollCount;
+  }, [rollCount]);
 
   // 2. Impact léger : Fin du mouvement (arrivée sur une case)
   useEffect(() => {
     if (turnPhase === 'RESOLVING_SPACE' && prevTurnPhase.current === 'ANIMATING_MOVEMENT') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
     prevTurnPhase.current = turnPhase;
   }, [turnPhase]);
@@ -41,17 +41,18 @@ export const useGameHaptics = () => {
     if (lastEvent && currentEventStr !== prevEventStr.current) {
       switch (lastEvent.type) {
         case 'purchase':
+        case 'monopoly':
         case 'victory':
         case 'go-bonus':
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
           break;
         case 'jail':
         case 'bankruptcy':
         case 'tax':
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
           break;
         case 'rent':
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
           break;
         default:
           break;

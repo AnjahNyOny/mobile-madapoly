@@ -12,7 +12,8 @@ import { GameCard } from '../../constants/cards';
 import { BORDER_RADIUS } from '../../styles/theme';
 
 const FLIP_DURATION = 400;
-const AUTO_CLOSE_MS = 5000;
+// Le jeu enchaîne après ~2,5 s (readCard, PRE_MOVE_CARD) : la carte ne doit pas masquer la suite
+const AUTO_CLOSE_MS = 2500;
 
 export const CardModal = () => {
   const lastEvent = useGameStore(s => s.lastEvent);
@@ -55,7 +56,7 @@ export const CardModal = () => {
 
     // Auto close
     const closeTimer = setTimeout(() => {
-      runOnJS(closeCard)();
+      closeCard();
     }, AUTO_CLOSE_MS + 250);
 
     return () => {
@@ -126,7 +127,7 @@ export const CardModal = () => {
             >
               <View style={[styles.cardHeader, { backgroundColor: themeColor }]}>
                 <Text style={styles.cardHeaderText}>
-                  {isChance ? 'CHANCE' : 'CAISSE DE COMMUNAUTÉ'}
+                  {isChance ? 'ANKAMANTATRA' : 'MAGIE-MAGIE'}
                 </Text>
               </View>
               <View style={styles.cardBody}>

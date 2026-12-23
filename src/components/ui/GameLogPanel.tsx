@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { StyleSheet, View, Text, Modal, TouchableOpacity, ScrollView } from 'react-native';
+import { formatCurrency } from '../../utils/mathHelpers';
 import { useGameStore } from '../../store/useGameStore';
 import { COLORS, BORDER_RADIUS, SPACING } from '../../styles/theme';
 import { GameLogEntry } from '../../types';
@@ -69,7 +70,7 @@ const LogItem = ({ entry, isFirst }: { entry: GameLogEntry; isFirst: boolean }) 
       <Text style={styles.logMessage}>{entry.message}</Text>
       {entry.amount && (
         <Text style={[styles.logAmount, { color: accentColor }]}>
-          {entry.amount > 0 ? '+' : ''}{entry.amount.toLocaleString()} AR
+          {entry.amount > 0 ? '+' : ''}{formatCurrency(entry.amount)}
         </Text>
       )}
     </View>

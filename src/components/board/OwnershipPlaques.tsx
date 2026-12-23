@@ -2,9 +2,9 @@ import React from 'react';
 import { StyleSheet, View, Text } from 'react-native';
 import { useGameStore } from '../../store/useGameStore';
 import { STATIC_BOARD } from '../../constants';
+import { playerColor, playerTextColor } from '../../constants/players';
 import { getTileLayout, BOARD_SIZE, CORNER_TILE_SIZE } from '../../utils/mathHelpers';
 
-const PLAYER_COLORS = ['#E10214', '#0069AF', '#1FB25A', '#FEDB01'];
 const DEPTH = 14; // épaisseur de la bande au bord intérieur
 const GAP = 0;    // collé au bord
 
@@ -49,7 +49,8 @@ export const OwnershipPlaques = () => {
     if (playerIndex < 0) return;
 
     const player = players[playerIndex];
-    const color = PLAYER_COLORS[playerIndex % PLAYER_COLORS.length];
+    const color = playerColor(playerIndex);
+    const textColor = playerTextColor(playerIndex);
     const initials = getInitials(player.name);
 
     const layout = getTileLayout(index);
@@ -95,6 +96,7 @@ export const OwnershipPlaques = () => {
         {pointySide ? (
           <TrapezePlaque
             color={color}
+            textColor={textColor}
             initials={initials}
             pointySide={pointySide}
             w={w}
@@ -102,7 +104,7 @@ export const OwnershipPlaques = () => {
           />
         ) : (
           <View style={[styles.plaqueRect, { backgroundColor: color }]}>
-            <Text style={styles.plaqueText}>{initials}</Text>
+            <Text style={[styles.plaqueText, { color: textColor }]}>{initials}</Text>
           </View>
         )}
       </View>
@@ -119,12 +121,14 @@ export const OwnershipPlaques = () => {
 // ─── Trapèze avec skew + overflow:hidden ───
 const TrapezePlaque = ({
   color,
+  textColor,
   initials,
   pointySide,
   w,
   h,
 }: {
   color: string;
+  textColor: string;
   initials: string;
   pointySide: 'right' | 'left' | 'top' | 'bottom';
   w: number;
@@ -165,6 +169,7 @@ const TrapezePlaque = ({
           style={[
             styles.plaqueText,
             {
+              color: textColor,
               transform: isHorizontal
                 ? [{ skewX: counterSkew }]
                 : [{ skewY: counterSkew }],

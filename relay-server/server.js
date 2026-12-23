@@ -18,7 +18,7 @@ const http = require('http');
 const { WebSocketServer, WebSocket } = require('ws');
 
 const PORT = parseInt(process.env.PORT || '8080', 10);
-const MAX_PLAYERS_PER_ROOM = 4;
+const MAX_PLAYERS_PER_ROOM = 8; // Même limite que le lobby de l'application
 const ROOM_TTL_MS = 5 * 60 * 1000; // 5 min idle before cleanup
 const MAX_PACKETS_PER_SECOND = 60;
 const MAX_MESSAGE_BYTES = 64 * 1024; // 64 KB — STATE_UPDATE is typically < 5 KB
@@ -662,6 +662,11 @@ wss.on('connection', (ws) => {
     if (meta.isSpectator) {
       console.warn(`[Relay] Spectator ${meta.socketId} tried to send — ignored`);
       return;
+    }
+
+    // L'hôte relance une partie avec les mêmes joueurs : la room redevient joignable
+    if (type === 'RETURN_TO_LOBBY' && packet.payload?.keepRoom && roomHosts.get(meta.roomCode) === ws) {
+      roomStatus.set(meta.roomCode, 'lobby');
     }
 
     // ── Forward everything else to the room (and spectators if STATE_UPDATE) ──

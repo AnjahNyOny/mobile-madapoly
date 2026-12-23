@@ -9,6 +9,9 @@ import Animated, {
   runOnJS,
   Easing,
 } from 'react-native-reanimated';
+import { TOKEN_IMAGES } from '../../constants/tokens';
+import { playerColor, playerTextColor } from '../../constants/players';
+import { speedFactor } from '../../utils/gameSpeed';
 import { useGameStore } from '../../store/useGameStore';
 import { getTileCenter } from '../../utils/mathHelpers';
 import { COLORS } from '../../styles/theme';
@@ -22,70 +25,14 @@ const playDepartSound = () => playSound('depart');
 
 // ─── CONFIGURATION ───
 const TOKEN_SIZE = 28;
-const PRE_MOVE_DELAY = 1000;    // ms pause after dice result before moving
-const STEP_DURATION = 380;     // ms per tile step
+// Durées à vitesse normale, multipliées par speedFactor()
+const PRE_MOVE = 750;          // laisse les dés s'arrêter (DICE_ROLL_MS) et le total se lire
+const PRE_MOVE_CARD = 2200;    // laisse le temps de lire la carte qui déplace le pion
+const STEP = 230;              // par case
 const STEP_EASING = Easing.out(Easing.quad);
 const FINAL_SPRING = { damping: 8, stiffness: 160, mass: 0.6 }; // bouncy landing
-const LEVITATE_DURATION = 600; // ms for teleport arc
+const LEVITATE = 600;          // vol direct (carte, prison)
 const MAX_ANIMATED_STEPS = 12; // beyond this, levitate directly (avoid very long animations)
-
-// Distinct player colors inspired by the Malagasy palette
-const PLAYER_COLORS = ['#E10214', '#0069AF', '#1FB25A', '#FEDB01'];
-
-const TOKEN_IMAGES: Record<string, any> = {
-  'lemur-madagascar': require('../../../assets/images/tokens/lemur-madagascar.png'),
-  'cow':              require('../../../assets/images/tokens/cow.png'),
-  'chameleon':        require('../../../assets/images/tokens/chameleon.png'),
-  'crocodile':        require('../../../assets/images/tokens/crocodile.png'),
-  'eagle':            require('../../../assets/images/tokens/eagle.png'),
-  'lion':             require('../../../assets/images/tokens/lion.png'),
-  'turtle':           require('../../../assets/images/tokens/turtle.png'),
-  'frog':             require('../../../assets/images/tokens/frog.png'),
-  'angler-fish':      require('../../../assets/images/tokens/angler-fish.png'),
-  'anteater':         require('../../../assets/images/tokens/anteater.png'),
-  'baboon':           require('../../../assets/images/tokens/baboon.png'),
-  'bear':             require('../../../assets/images/tokens/bear.png'),
-  'beaver':           require('../../../assets/images/tokens/beaver.png'),
-  'bee':              require('../../../assets/images/tokens/bee.png'),
-  'bison':            require('../../../assets/images/tokens/bison.png'),
-  'boar':             require('../../../assets/images/tokens/boar.png'),
-  'butterfly':        require('../../../assets/images/tokens/butterfly.png'),
-  'capybara':         require('../../../assets/images/tokens/capybara.png'),
-  'cat':              require('../../../assets/images/tokens/cat.png'),
-  'chimpanzee':       require('../../../assets/images/tokens/chimpanzee.png'),
-  'crab':             require('../../../assets/images/tokens/crab.png'),
-  'deer':             require('../../../assets/images/tokens/deer.png'),
-  'dolphin':          require('../../../assets/images/tokens/dolphin.png'),
-  'dove':             require('../../../assets/images/tokens/dove.png'),
-  'elephant':         require('../../../assets/images/tokens/elephant.png'),
-  'fennec':           require('../../../assets/images/tokens/fennec.png'),
-  'fox':              require('../../../assets/images/tokens/fox.png'),
-  'goat':             require('../../../assets/images/tokens/goat.png'),
-  'goldfish':         require('../../../assets/images/tokens/goldfish.png'),
-  'guinea-pig':       require('../../../assets/images/tokens/guinea-pig.png'),
-  'hedgehog':         require('../../../assets/images/tokens/hedgehog.png'),
-  'hippopotamus':     require('../../../assets/images/tokens/hippopotamus.png'),
-  'horse':            require('../../../assets/images/tokens/horse.png'),
-  'hyena':            require('../../../assets/images/tokens/hyena.png'),
-  'kangaroo':         require('../../../assets/images/tokens/kangaroo.png'),
-  'koala':            require('../../../assets/images/tokens/koala.png'),
-  'llama':            require('../../../assets/images/tokens/llama.png'),
-  'mouse':            require('../../../assets/images/tokens/mouse.png'),
-  'owl':              require('../../../assets/images/tokens/owl.png'),
-  'panda-bear-panda': require('../../../assets/images/tokens/panda-bear-panda.png'),
-  'penguin-bird':     require('../../../assets/images/tokens/penguin-bird.png'),
-  'pig':              require('../../../assets/images/tokens/pig.png'),
-  'rabbit':           require('../../../assets/images/tokens/rabbit.png'),
-  'raccoon':          require('../../../assets/images/tokens/raccoon.png'),
-  'shark':            require('../../../assets/images/tokens/shark.png'),
-  'sheep':            require('../../../assets/images/tokens/sheep.png'),
-  'sloth':            require('../../../assets/images/tokens/sloth.png'),
-  'snake':            require('../../../assets/images/tokens/snake.png'),
-  'spider':           require('../../../assets/images/tokens/spider.png'),
-  'squirrel':         require('../../../assets/images/tokens/squirrel.png'),
-  'tiger':            require('../../../assets/images/tokens/tiger.png'),
-  'wolf':             require('../../../assets/images/tokens/wolf.png'),
-};
 
 // ─── PLAYER TOKEN COMPONENT ───
 interface PlayerTokenProps {
@@ -96,6 +43,7 @@ interface PlayerTokenProps {
   position: number;
   playerIndex: number;
   isCurrentPlayer: boolean;
+  playerCount: number;
 }
 
 // Build the step-by-step path from oldPos to newPos (wrapping around 40 tiles)
@@ -118,6 +66,7 @@ const PlayerToken = React.memo(({
   position,
   playerIndex, 
   isCurrentPlayer,
+  playerCount,
 }: PlayerTokenProps) => {
   const turnPhase = useGameStore((s) => s.turnPhase);
   const endAnimation = useGameStore((s) => s.endAnimation);
@@ -127,8 +76,10 @@ const PlayerToken = React.memo(({
   const animationTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Small offset so multiple tokens on the same tile don't overlap
-  const offsetX = (playerIndex % 2) * 16 - 8;
-  const offsetY = Math.floor(playerIndex / 2) * 16 - 8;
+  const cols = playerCount > 4 ? 3 : 2;
+  const spread = ((cols - 1) * 16) / 2;
+  const offsetX = (playerIndex % cols) * 16 - spread;
+  const offsetY = Math.floor(playerIndex / cols) * 16 - spread;
 
   // Initial position
   const initialCenter = getTileCenter(position);
@@ -166,11 +117,18 @@ const PlayerToken = React.memo(({
     }
 
     if (!isCurrentPlayer || turnPhase !== 'ANIMATING_MOVEMENT') {
-      // ── INSTANT SNAP (other players or non-animation phases) ──
-      animX.value = targetX;
-      animY.value = targetY;
+      // ── VOL DIRECT (prison, resynchronisation) : ne bloque pas la partie ──
+      const fly = { duration: LEVITATE * speedFactor(), easing: Easing.inOut(Easing.quad) };
+      animX.value = withTiming(targetX, fly);
+      animY.value = withTiming(targetY, fly);
       return;
     }
+
+    const speed = speedFactor();
+    const drewCard = useGameStore.getState().lastEvent?.type === 'card';
+    const PRE_MOVE_DELAY = (drewCard ? PRE_MOVE_CARD : PRE_MOVE) * speed;
+    const STEP_DURATION = STEP * speed;
+    const LEVITATE_DURATION = LEVITATE * speed;
 
     const path = buildPath(prevPos, position);
 
@@ -195,6 +153,7 @@ const PlayerToken = React.memo(({
           runOnJS(onAnimationEnd)();
         }),
       );
+      animationTimeout.current = setTimeout(onAnimationEnd, PRE_MOVE_DELAY + LEVITATE_DURATION + 600);
       return;
     }
 
@@ -260,11 +219,11 @@ const PlayerToken = React.memo(({
     ],
   }));
 
-  const color = PLAYER_COLORS[playerIndex % PLAYER_COLORS.length];
+  const color = playerColor(playerIndex);
   const tokenImg = TOKEN_IMAGES[avatar];
 
   return (
-    <Animated.View style={[styles.token, animatedStyle]}>
+    <Animated.View style={[styles.token, isCurrentPlayer && styles.tokenActive, animatedStyle]}>
       {/* Outer glow for active player */}
       {isCurrentPlayer && <View style={[styles.activeGlow, { borderColor: color }]} />}
       
@@ -279,7 +238,7 @@ const PlayerToken = React.memo(({
 
       {/* Player initial label */}
       <View style={[styles.tokenLabel, { backgroundColor: color }]}>
-        <Text style={styles.tokenLabelText}>
+        <Text style={[styles.tokenLabelText, { color: playerTextColor(playerIndex) }]}>
           {playerName ? playerName.charAt(0).toUpperCase() : '?'}
         </Text>
       </View>
@@ -296,7 +255,7 @@ export const TokenLayer = () => {
 
   return (
     <View style={styles.container} pointerEvents="none">
-      {players.map((player, index) => (
+      {players.map((player, index) => !player.isBankrupt && (
         <PlayerToken
           key={player.id}
           playerId={player.id}
@@ -306,6 +265,7 @@ export const TokenLayer = () => {
           position={player.position}
           playerIndex={index}
           isCurrentPlayer={index === currentPlayerIndex}
+          playerCount={players.length}
         />
       ))}
     </View>
@@ -325,6 +285,9 @@ const styles = StyleSheet.create({
     height: TOKEN_SIZE + 10, // Extra space for label
     alignItems: 'center',
     zIndex: 50,
+  },
+  tokenActive: {
+    zIndex: 60,
   },
   activeGlow: {
     position: 'absolute',

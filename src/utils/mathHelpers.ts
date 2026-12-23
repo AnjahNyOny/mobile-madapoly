@@ -1,6 +1,9 @@
-import { Dimensions } from 'react-native';
+import { Dimensions, Platform } from 'react-native';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const windowWidth = Dimensions.get('window').width;
+
+/** Largeur de jeu : sur ordinateur, l'application reste dans une colonne de 480 px. */
+export const SCREEN_WIDTH = Platform.OS === 'web' ? Math.min(windowWidth, 480) : windowWidth;
 
 // The board is a square. We use the screen width as the reference.
 // The board will be slightly larger than the screen to allow camera panning.
@@ -150,7 +153,9 @@ export const getTileCenter = (index: number): { x: number; y: number } => {
 };
 
 export const formatCurrency = (value: number) => {
-  return `${value} AR`;
+  // Pas de toLocaleString : Hermes n'a pas toujours les locales, et le web
+  // affichait « 1,500 » au lieu de « 1 500 ».
+  return `${String(value).replace(/\B(?=(\d{3})+$)/g, '\u00A0')} AR`;
 };
 
 export function shuffleArray<T>(array: T[]): T[] {

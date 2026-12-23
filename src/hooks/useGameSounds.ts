@@ -11,20 +11,17 @@ import { playSound, playBgMusic, stopBgMusic } from '../utils/soundEffects';
  * avec le mouvement visuel du pion.
  */
 export function useGameSounds() {
-  const turnPhase = useGameStore((s) => s.turnPhase);
   const lastEvent = useGameStore((s) => s.lastEvent);
-  const lastDiceRoll = useGameStore((s) => s.lastDiceRoll);
+  const rollCount = useGameStore((s) => s.rollCount);
 
   const appScreen = useGameStore((s) => s.appScreen);
 
-  const prevTurnPhaseRef = useRef(turnPhase);
   const prevEventRef = useRef(lastEvent);
-  const prevDiceRef = useRef(lastDiceRoll);
+  const prevRollRef = useRef(rollCount);
   const prevScreenRef = useRef<'lobby' | 'game' | null>(null);
 
   useEffect(() => {
     const prevScreen = prevScreenRef.current;
-    const prevPhase = prevTurnPhaseRef.current;
     const prevEvent = prevEventRef.current;
 
     // Musique de fond : démarre quand on entre en jeu, s'arrête au lobby
@@ -34,12 +31,8 @@ export function useGameSounds() {
       stopBgMusic();
     }
 
-    // Lancer de dés (une seule fois au début du mouvement)
-    if (prevPhase !== 'ANIMATING_MOVEMENT' && turnPhase === 'ANIMATING_MOVEMENT') {
-      if (lastDiceRoll && lastDiceRoll !== prevDiceRef.current) {
-        playSound('dice-throw');
-      }
-    }
+    // Chaque lancer, y compris les tentatives d'évasion ratées
+    if (rollCount > prevRollRef.current) playSound('dice-throw');
 
     // Son d'événement : quand lastEvent change
     if (lastEvent && lastEvent !== prevEvent) {
@@ -54,6 +47,9 @@ export function useGameSounds() {
         case 'purchase':
           playSound('buy-property');
           break;
+        case 'monopoly':
+          playSound('win');
+          break;
         case 'victory':
           playSound('win');
           break;
@@ -62,8 +58,7 @@ export function useGameSounds() {
 
     // Mettre à jour les refs
     prevScreenRef.current = appScreen;
-    prevTurnPhaseRef.current = turnPhase;
     prevEventRef.current = lastEvent;
-    prevDiceRef.current = lastDiceRoll;
-  }, [appScreen, turnPhase, lastEvent, lastDiceRoll]);
+    prevRollRef.current = rollCount;
+  }, [appScreen, lastEvent, rollCount]);
 }

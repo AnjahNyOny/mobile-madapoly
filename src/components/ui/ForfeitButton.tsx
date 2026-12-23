@@ -4,6 +4,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { COLORS, BORDER_RADIUS } from '../../styles/theme';
 import { isMusicEnabled, isSfxEnabled, setMusicEnabled, setSfxEnabled } from '../../utils/soundPrefs';
 import { playBgMusic, stopBgMusic } from '../../utils/soundEffects';
+import { isFastMode, setFastMode } from '../../utils/gameSpeed';
 
 /**
  * SettingsButton — Bouton "⚙️" qui ouvre le menu réglages
@@ -15,21 +16,17 @@ export const SettingsButton = () => {
   const [showQuitConfirm, setShowQuitConfirm] = useState(false);
   const [musicOn, setMusicOn] = useState(isMusicEnabled());
   const [sfxOn, setSfxOn] = useState(isSfxEnabled());
+  const [fastOn, setFastOn] = useState(isFastMode());
 
   const forfeit = useGameStore((s) => s.forfeit);
   const resetToLobby = useGameStore((s) => s.resetToLobby);
   const turnPhase = useGameStore((s) => s.turnPhase);
   const localPlayerId = useGameStore((s) => s.localPlayerId);
   const networkRole = useGameStore((s) => s.networkRole);
-  const currentPlayerIndex = useGameStore((s) => s.currentPlayerIndex);
   const players = useGameStore((s) => s.players);
 
-  const currentPlayer = players[currentPlayerIndex];
-  const isHostOrLocal = networkRole === 'host' || networkRole === 'local';
-  const controlledPlayerId = isHostOrLocal ? currentPlayer?.id : localPlayerId;
-  const localPlayer = players.find(p => p.id === controlledPlayerId);
-
-  if (localPlayer?.isBankrupt) return null;
+  // Un joueur éliminé garde le menu : il doit pouvoir régler le son et quitter
+  const canForfeit = turnPhase !== 'GAME_OVER' && !players.find(p => p.id === localPlayerId)?.isBankrupt;
 
   const toggleMusic = () => {
     const next = !musicOn;
@@ -43,6 +40,11 @@ export const SettingsButton = () => {
     const next = !sfxOn;
     setSfxOn(next);
     setSfxEnabled(next);
+  };
+
+  const toggleFast = () => {
+    setFastOn(!fastOn);
+    setFastMode(!fastOn);
   };
 
   const handleForfeit = () => {
@@ -98,9 +100,21 @@ export const SettingsButton = () => {
               </View>
             </TouchableOpacity>
 
+            {/* Vitesse : en ligne, tout le monde garde le même rythme */}
+            {networkRole === 'local' && (
+              <TouchableOpacity style={styles.toggleRow} onPress={toggleFast} activeOpacity={0.7}>
+                <Text style={styles.toggleIcon}>⚡</Text>
+                <Text style={styles.toggleLabel}>Jeu rapide</Text>
+                <View style={[styles.toggleTrack, fastOn && styles.toggleTrackOn]}>
+                  <View style={[styles.toggleKnob, fastOn && styles.toggleKnobOn]} />
+                </View>
+              </TouchableOpacity>
+            )}
+
             <View style={styles.menuDivider} />
 
             {/* Abandonner */}
+            {canForfeit && (
             <TouchableOpacity
               style={styles.menuItem}
               onPress={() => {
@@ -112,6 +126,7 @@ export const SettingsButton = () => {
               <Text style={styles.menuIcon}>🏳️</Text>
               <Text style={styles.menuText}>Abandonner</Text>
             </TouchableOpacity>
+            )}
 
             {/* Quitter */}
             <TouchableOpacity
@@ -175,7 +190,9 @@ export const SettingsButton = () => {
             <Text style={styles.modalIcon}>🚪</Text>
             <Text style={styles.modalTitle}>Quitter la partie ?</Text>
             <Text style={styles.modalDescription}>
-              Vous allez retourner à l'écran d'accueil. La partie continuera sans vous.
+              {networkRole === 'client'
+                ? 'Vous allez retourner à l\'accueil. La partie continuera sans vous.'
+                : 'Vous allez retourner à l\'accueil. La partie sera perdue.'}
             </Text>
             <View style={styles.modalActions}>
               <TouchableOpacity

@@ -1,0 +1,63 @@
+/** Tous les pions jouables. Source unique : ne pas recopier cette liste dans les écrans. */
+export const TOKENS: { id: string; label: string; image: any }[] = [
+  { id: 'lemur-madagascar', label: 'Lémur',       image: require('../../assets/images/tokens/lemur-madagascar.png') },
+  { id: 'cow',              label: 'Zébu',         image: require('../../assets/images/tokens/cow.png') },
+  { id: 'chameleon',        label: 'Caméléon',     image: require('../../assets/images/tokens/chameleon.png') },
+  { id: 'crocodile',        label: 'Crocodile',    image: require('../../assets/images/tokens/crocodile.png') },
+  { id: 'eagle',            label: 'Aigle',        image: require('../../assets/images/tokens/eagle.png') },
+  { id: 'lion',             label: 'Lion',         image: require('../../assets/images/tokens/lion.png') },
+  { id: 'turtle',           label: 'Tortue',       image: require('../../assets/images/tokens/turtle.png') },
+  { id: 'frog',             label: 'Grenouille',   image: require('../../assets/images/tokens/frog.png') },
+  { id: 'angler-fish',      label: 'Poisson',      image: require('../../assets/images/tokens/angler-fish.png') },
+  { id: 'anteater',         label: 'Fourmilier',   image: require('../../assets/images/tokens/anteater.png') },
+  { id: 'baboon',           label: 'Babouin',      image: require('../../assets/images/tokens/baboon.png') },
+  { id: 'bear',             label: 'Ours',         image: require('../../assets/images/tokens/bear.png') },
+  { id: 'beaver',           label: 'Castor',       image: require('../../assets/images/tokens/beaver.png') },
+  { id: 'bee',              label: 'Abeille',      image: require('../../assets/images/tokens/bee.png') },
+  { id: 'bison',            label: 'Bison',        image: require('../../assets/images/tokens/bison.png') },
+  { id: 'boar',             label: 'Sanglier',     image: require('../../assets/images/tokens/boar.png') },
+  { id: 'butterfly',        label: 'Papillon',     image: require('../../assets/images/tokens/butterfly.png') },
+  { id: 'capybara',         label: 'Capybara',     image: require('../../assets/images/tokens/capybara.png') },
+  { id: 'cat',              label: 'Chat',         image: require('../../assets/images/tokens/cat.png') },
+  { id: 'chimpanzee',       label: 'Chimpanzé',    image: require('../../assets/images/tokens/chimpanzee.png') },
+  { id: 'crab',             label: 'Crabe',        image: require('../../assets/images/tokens/crab.png') },
+  { id: 'deer',             label: 'Cerf',         image: require('../../assets/images/tokens/deer.png') },
+  { id: 'dolphin',          label: 'Dauphin',      image: require('../../assets/images/tokens/dolphin.png') },
+  { id: 'dove',             label: 'Colombe',      image: require('../../assets/images/tokens/dove.png') },
+  { id: 'elephant',         label: 'Éléphant',     image: require('../../assets/images/tokens/elephant.png') },
+  { id: 'fennec',           label: 'Fennec',       image: require('../../assets/images/tokens/fennec.png') },
+  { id: 'fox',              label: 'Renard',       image: require('../../assets/images/tokens/fox.png') },
+  { id: 'goat',             label: 'Chèvre',       image: require('../../assets/images/tokens/goat.png') },
+  { id: 'goldfish',         label: 'Poisson rouge',image: require('../../assets/images/tokens/goldfish.png') },
+  { id: 'guinea-pig',       label: 'Cochon d\'inde',image: require('../../assets/images/tokens/guinea-pig.png') },
+  { id: 'hedgehog',         label: 'Hérisson',     image: require('../../assets/images/tokens/hedgehog.png') },
+  { id: 'hippopotamus',     label: 'Hippo',        image: require('../../assets/images/tokens/hippopotamus.png') },
+  { id: 'horse',            label: 'Cheval',       image: require('../../assets/images/tokens/horse.png') },
+  { id: 'hyena',            label: 'Hyène',        image: require('../../assets/images/tokens/hyena.png') },
+  { id: 'kangaroo',         label: 'Kangourou',    image: require('../../assets/images/tokens/kangaroo.png') },
+  { id: 'koala',            label: 'Koala',        image: require('../../assets/images/tokens/koala.png') },
+  { id: 'llama',            label: 'Lama',         image: require('../../assets/images/tokens/llama.png') },
+  { id: 'mouse',            label: 'Souris',       image: require('../../assets/images/tokens/mouse.png') },
+  { id: 'owl',              label: 'Hibou',        image: require('../../assets/images/tokens/owl.png') },
+  { id: 'panda-bear-panda', label: 'Panda',        image: require('../../assets/images/tokens/panda-bear-panda.png') },
+  { id: 'penguin-bird',     label: 'Pingouin',     image: require('../../assets/images/tokens/penguin-bird.png') },
+  { id: 'pig',              label: 'Cochon',       image: require('../../assets/images/tokens/pig.png') },
+  { id: 'rabbit',           label: 'Lapin',        image: require('../../assets/images/tokens/rabbit.png') },
+  { id: 'raccoon',          label: 'Raton laveur', image: require('../../assets/images/tokens/raccoon.png') },
+  { id: 'shark',            label: 'Requin',       image: require('../../assets/images/tokens/shark.png') },
+  { id: 'sheep',            label: 'Mouton',       image: require('../../assets/images/tokens/sheep.png') },
+  { id: 'sloth',            label: 'Paresseux',    image: require('../../assets/images/tokens/sloth.png') },
+  { id: 'snake',            label: 'Serpent',      image: require('../../assets/images/tokens/snake.png') },
+  { id: 'spider',           label: 'Araignée',     image: require('../../assets/images/tokens/spider.png') },
+  { id: 'squirrel',         label: 'Écureuil',     image: require('../../assets/images/tokens/squirrel.png') },
+  { id: 'tiger',            label: 'Tigre',        image: require('../../assets/images/tokens/tiger.png') },
+  { id: 'wolf',             label: 'Loup',         image: require('../../assets/images/tokens/wolf.png') },
+];
+
+export const TOKEN_IMAGES: Record<string, any> = Object.fromEntries(TOKENS.map(t => [t.id, t.image]));
+
+/** Les bots prennent d'abord les animaux de Madagascar encore libres. */
+export const pickBotTokens = (count: number, taken: string[]): string[] => {
+  const local = ['cow', 'chameleon', 'crocodile', 'turtle', 'lemur-madagascar', 'frog', 'butterfly', 'dolphin', 'eagle'];
+  return local.filter(id => !taken.includes(id)).slice(0, count);
+};

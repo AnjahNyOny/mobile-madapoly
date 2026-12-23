@@ -1,65 +1,13 @@
 import React from 'react';
 import { StyleSheet, View, Text, Modal, TouchableOpacity, ScrollView, Image } from 'react-native';
 
+import { TOKEN_IMAGES } from '../../constants/tokens';
 import { useGameStore } from '../../store/useGameStore';
 import { STATIC_BOARD, COLOR_GROUPS, BoardSpace } from '../../constants';
 import { COLORS, BORDER_RADIUS } from '../../styles/theme';
+import { formatCurrency } from '../../utils/mathHelpers';
+import { buildableIds } from '../../engine/rules';
 import { calculateRent } from '../../utils/rentCalculator';
-
-const TOKEN_IMAGES: Record<string, any> = {
-  'lemur-madagascar': require('../../../assets/images/tokens/lemur-madagascar.png'),
-  'cow':              require('../../../assets/images/tokens/cow.png'),
-  'chameleon':        require('../../../assets/images/tokens/chameleon.png'),
-  'crocodile':        require('../../../assets/images/tokens/crocodile.png'),
-  'eagle':            require('../../../assets/images/tokens/eagle.png'),
-  'lion':             require('../../../assets/images/tokens/lion.png'),
-  'turtle':           require('../../../assets/images/tokens/turtle.png'),
-  'frog':             require('../../../assets/images/tokens/frog.png'),
-  'angler-fish':      require('../../../assets/images/tokens/angler-fish.png'),
-  'anteater':         require('../../../assets/images/tokens/anteater.png'),
-  'baboon':           require('../../../assets/images/tokens/baboon.png'),
-  'bear':             require('../../../assets/images/tokens/bear.png'),
-  'beaver':           require('../../../assets/images/tokens/beaver.png'),
-  'bee':              require('../../../assets/images/tokens/bee.png'),
-  'bison':            require('../../../assets/images/tokens/bison.png'),
-  'boar':             require('../../../assets/images/tokens/boar.png'),
-  'butterfly':        require('../../../assets/images/tokens/butterfly.png'),
-  'capybara':         require('../../../assets/images/tokens/capybara.png'),
-  'cat':              require('../../../assets/images/tokens/cat.png'),
-  'chimpanzee':       require('../../../assets/images/tokens/chimpanzee.png'),
-  'crab':             require('../../../assets/images/tokens/crab.png'),
-  'deer':             require('../../../assets/images/tokens/deer.png'),
-  'dolphin':          require('../../../assets/images/tokens/dolphin.png'),
-  'dove':             require('../../../assets/images/tokens/dove.png'),
-  'elephant':         require('../../../assets/images/tokens/elephant.png'),
-  'fennec':           require('../../../assets/images/tokens/fennec.png'),
-  'fox':              require('../../../assets/images/tokens/fox.png'),
-  'goat':             require('../../../assets/images/tokens/goat.png'),
-  'goldfish':         require('../../../assets/images/tokens/goldfish.png'),
-  'guinea-pig':       require('../../../assets/images/tokens/guinea-pig.png'),
-  'hedgehog':         require('../../../assets/images/tokens/hedgehog.png'),
-  'hippopotamus':     require('../../../assets/images/tokens/hippopotamus.png'),
-  'horse':            require('../../../assets/images/tokens/horse.png'),
-  'hyena':            require('../../../assets/images/tokens/hyena.png'),
-  'kangaroo':         require('../../../assets/images/tokens/kangaroo.png'),
-  'koala':            require('../../../assets/images/tokens/koala.png'),
-  'llama':            require('../../../assets/images/tokens/llama.png'),
-  'mouse':            require('../../../assets/images/tokens/mouse.png'),
-  'owl':              require('../../../assets/images/tokens/owl.png'),
-  'panda-bear-panda': require('../../../assets/images/tokens/panda-bear-panda.png'),
-  'penguin-bird':     require('../../../assets/images/tokens/penguin-bird.png'),
-  'pig':              require('../../../assets/images/tokens/pig.png'),
-  'rabbit':           require('../../../assets/images/tokens/rabbit.png'),
-  'raccoon':          require('../../../assets/images/tokens/raccoon.png'),
-  'shark':            require('../../../assets/images/tokens/shark.png'),
-  'sheep':            require('../../../assets/images/tokens/sheep.png'),
-  'sloth':            require('../../../assets/images/tokens/sloth.png'),
-  'snake':            require('../../../assets/images/tokens/snake.png'),
-  'spider':           require('../../../assets/images/tokens/spider.png'),
-  'squirrel':         require('../../../assets/images/tokens/squirrel.png'),
-  'tiger':            require('../../../assets/images/tokens/tiger.png'),
-  'wolf':             require('../../../assets/images/tokens/wolf.png'),
-};
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -99,6 +47,7 @@ export const PlayerPropertiesModal = () => {
   const setSelectedPlayerIdForProps = useGameStore(s => s.setSelectedPlayerIdForProps);
   const players = useGameStore(s => s.players);
   const board = useGameStore(s => s.board);
+  const openDetail = useGameStore(s => s.setSelectedSpaceIdForDetail);
 
   if (!selectedPlayerIdForProps) return null;
 
@@ -107,6 +56,7 @@ export const PlayerPropertiesModal = () => {
 
   const ownedSpaces: BoardSpace[] = STATIC_BOARD.filter(s => board[s.id]?.ownerId === player.id);
   const groups = groupByColor(ownedSpaces);
+  const buildable = buildableIds(player, board);
   const totalValue = portfolioValue(ownedSpaces, board);
 
   // Sort group keys: colors first (in COLOR_GROUPS order), then railroad, utility
@@ -151,7 +101,7 @@ export const PlayerPropertiesModal = () => {
           {ownedSpaces.length > 0 && (
             <View style={styles.valueRow}>
               <Text style={styles.valueLabel}>Valeur du portefeuille</Text>
-              <Text style={styles.valueAmount}>{totalValue.toLocaleString()} AR</Text>
+              <Text style={styles.valueAmount}>{formatCurrency(totalValue)}</Text>
             </View>
           )}
 
@@ -192,7 +142,12 @@ export const PlayerPropertiesModal = () => {
                       const typeLabel = getTypeLabel(space);
 
                       return (
-                        <View key={space.id} style={[styles.propertyRow, isMortgaged && styles.propertyRowMortgaged]}>
+                        <TouchableOpacity
+                          key={space.id}
+                          style={[styles.propertyRow, isMortgaged && styles.propertyRowMortgaged]}
+                          onPress={() => openDetail(space.id)}
+                          activeOpacity={0.7}
+                        >
                           <View style={[styles.colorBar, { backgroundColor: colorKey.startsWith('#') ? colorKey : '#555' }]} />
                           <View style={styles.propertyInfo}>
                             <View style={styles.propertyTopRow}>
@@ -224,7 +179,9 @@ export const PlayerPropertiesModal = () => {
                           {space.price && (
                             <Text style={styles.priceTag}>{space.price} AR</Text>
                           )}
-                        </View>
+                          {buildable.includes(space.id) && <Text style={styles.buildTag}>🏗️</Text>}
+                          <Text style={styles.chevron}>›</Text>
+                        </TouchableOpacity>
                       );
                     })}
                   </View>
@@ -239,6 +196,8 @@ export const PlayerPropertiesModal = () => {
 };
 
 const styles = StyleSheet.create({
+  buildTag: { fontSize: 16, marginLeft: 6 },
+  chevron: { color: '#8888B8', fontSize: 22, marginLeft: 8, marginRight: 4 },
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.75)',

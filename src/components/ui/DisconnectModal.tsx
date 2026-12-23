@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Dimensions, ActivityIndicator } from 'react-native';
 import { NetworkManager } from '../../network/NetworkManager';
+import { handleGamePacket } from '../../network/gameMessages';
 import { RELAY_URL } from '../../constants/config';
 import Animated, {
   useSharedValue,
@@ -28,8 +29,6 @@ export const DisconnectModal = () => {
   const networkRole = useGameStore((s) => s.networkRole);
   const resetToLobby = useGameStore((s) => s.resetToLobby);
   const convertHostToBot = useGameStore((s) => s.convertHostToBot);
-  const syncState = useGameStore((s) => s.syncState);
-  const setNetworkStatus = useGameStore((s) => s.setNetworkStatus);
   const localPlayerId = useGameStore((s) => s.localPlayerId);
   const localPlayerName = useGameStore((s) => s.localPlayerName);
   const localPlayerAvatar = useGameStore((s) => s.localPlayerAvatar);
@@ -76,13 +75,7 @@ export const DisconnectModal = () => {
     try {
       NetworkManager.setTransport('websocket', RELAY_URL);
       await NetworkManager.rejoinRoom(storedRoomCode, localPlayerId, localPlayerName, localPlayerAvatar);
-      // Re-register message handler: wait for GAME_START re-sync from host
-      NetworkManager.onMessage((packet) => {
-        if (packet.type === 'GAME_START' || packet.type === 'STATE_UPDATE') {
-          syncState(packet.payload);
-          setNetworkStatus('connected');
-        }
-      });
+      NetworkManager.onMessage(handleGamePacket);
       setIsReconnecting(false);
     } catch (e: any) {
       setReconnectError(e.message || 'Reconnexion échouée');

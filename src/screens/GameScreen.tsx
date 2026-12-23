@@ -1,40 +1,54 @@
-import React, { useEffect, useCallback } from 'react';
-import { StyleSheet, View, Text, Dimensions, Platform } from 'react-native';
+import React, { useEffect, useCallback, useState } from 'react';
+import { StyleSheet, View, Text, Dimensions, Platform, TouchableOpacity } from 'react-native';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
-  withTiming,
   withSpring,
-  Easing,
+  runOnJS,
 } from 'react-native-reanimated';
 import { useGameStore } from '../store/useGameStore';
-import { COLORS } from '../styles/theme';
-import { BOARD_SIZE, getTileCenter } from '../utils/mathHelpers';
+import { BOARD_SIZE, SCREEN_WIDTH, getTileCenter } from '../utils/mathHelpers';
 import { NetworkManager } from '../network/NetworkManager';
+import { handleGamePacket } from '../network/gameMessages';
 
 import { BoardLayer } from '../components/board/BoardLayer';
 import { TokenLayer } from '../components/board/TokenLayer';
 import { HUDLayer } from '../components/ui/HUDLayer';
 import { useBotLogic } from '../hooks/useBotLogic';
 import { useGameSounds } from '../hooks/useGameSounds';
+import { useGameHaptics } from '../hooks/useGameHaptics';
 import { CameraController } from '../utils/CameraController';
 
-const { width: _width, height: SCREEN_HEIGHT } = Dimensions.get('window');
-const SCREEN_WIDTH = Platform.OS === 'web' ? Math.min(_width, 480) : _width;
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 // Camera animation configuration
-const SPRING_CONFIG = { damping: 15, stiffness: 90, mass: 1 };
+const SPRING_CONFIG = { damping: 18, stiffness: 90, mass: 1 };
 
 // HUD bar heights (approximate) — used to offset camera center
 const TOP_BAR_HEIGHT = Platform.OS === 'ios' ? 100 : 80;
-const BOTTOM_BAR_HEIGHT = Platform.OS === 'ios' ? 90 : 75;
+// Barre du bas + cartes joueurs + dés
+const BOTTOM_HUD_HEIGHT = Platform.OS === 'ios' ? 285 : 265;
 
-// The "visible" center of the play area (between the two bars)
-const VISIBLE_CENTER_Y = TOP_BAR_HEIGHT + (SCREEN_HEIGHT - TOP_BAR_HEIGHT - BOTTOM_BAR_HEIGHT) / 2;
+// The "visible" center of the play area (between the HUD zones)
+const VISIBLE_CENTER_Y = TOP_BAR_HEIGHT + (SCREEN_HEIGHT - TOP_BAR_HEIGHT - BOTTOM_HUD_HEIGHT) / 2;
 
 // Extra decorative padding around the board (table surface)
 const TABLE_PADDING = SCREEN_WIDTH;
+const TOTAL_SIZE = BOARD_SIZE + TABLE_PADDING * 2;
+
+// Translation qui place le centre du plateau au centre de la zone visible.
+// L'échelle s'applique autour de ce même centre.
+const HOME_X = SCREEN_WIDTH / 2 - TOTAL_SIZE / 2;
+const HOME_Y = VISIBLE_CENTER_Y - TOTAL_SIZE / 2;
+
+/** Zoom qui fait tenir tout le plateau dans la zone visible. */
+const FIT_SCALE =
+  Math.min(SCREEN_WIDTH, SCREEN_HEIGHT - TOP_BAR_HEIGHT - BOTTOM_HUD_HEIGHT) * 0.96 / BOARD_SIZE;
+const MAX_SCALE = 1.6;
+
+/** La caméra vise entre le pion et le centre, pour montrer le plateau plutôt que la table. */
+const LOOK_AT = 0.76;
 
 export const GameScreen = () => {
   // ── Zustand selectors (only what GameScreen needs) ──
@@ -49,101 +63,53 @@ export const GameScreen = () => {
 
   // ── Sound effects: reacts to game state changes (dice, rent, jail, depart) ──
   useGameSounds();
+  useGameHaptics();
 
   // ── Network message handler for all game messages ──
   useEffect(() => {
-    // Track if client just reconnected — next STATE_UPDATE with ANIMATING_MOVEMENT should be skipped
-    let justReconnected = false;
-
-    const handleMessage = (packet: any, clientId?: string) => {
-      // Dismiss disconnect modal when host is back or sends any state update
-      if (packet.type === 'HOST_REJOINED' || packet.type === 'STATE_UPDATE' || packet.type === 'GAME_START') {
-        useGameStore.getState().cancelHostGraceTimer();
-        useGameStore.getState().setNetworkStatus('connected');
-      }
-
-      // Mark reconnect so we can handle stale ANIMATING_MOVEMENT
-      if (packet.type === 'HOST_REJOINED') {
-        justReconnected = true;
-      }
-
-      if (packet.type === 'TIMER_UPDATE') {
-        useGameStore.getState().setTurnTimeRemaining(packet.payload.turnTimeRemaining);
-      }
-
-      // Handle client requests on the host side
-      if (useGameStore.getState().networkRole === 'host') {
-        if (packet.type === 'REQUEST_ROLL_DICE') useGameStore.getState().rollDice();
-        if (packet.type === 'REQUEST_BUY_PROPERTY') useGameStore.getState().buyProperty();
-        if (packet.type === 'REQUEST_SKIP_PURCHASE') useGameStore.getState().skipPurchase();
-        if (packet.type === 'REQUEST_END_TURN') useGameStore.getState().endTurn();
-        if (packet.type === 'REQUEST_PAY_BAIL') useGameStore.getState().payBail();
-        if (packet.type === 'REQUEST_USE_JAIL_CARD') useGameStore.getState().useJailCard();
-        if (packet.type === 'REQUEST_ROLL_JAIL') useGameStore.getState().rollForJailBreak();
-        if (packet.type === 'REQUEST_BUILD_HOUSE') useGameStore.getState().buildHouse(packet.payload.propertyId);
-        if (packet.type === 'REQUEST_SELL_HOUSE') useGameStore.getState().sellHouse(packet.payload.propertyId);
-        if (packet.type === 'REQUEST_MORTGAGE') useGameStore.getState().mortgageProperty(packet.payload.propertyId);
-        if (packet.type === 'REQUEST_UNMORTGAGE') useGameStore.getState().unmortgageProperty(packet.payload.propertyId);
-        if (packet.type === 'REQUEST_FORFEIT' && packet.payload?.playerId) {
-          useGameStore.getState().handleBankruptcy(packet.payload.playerId, null);
-        }
-      }
-      
-      // Also handle other important messages that might be needed during gameplay
-      if (packet.type === 'STATE_UPDATE') {
-        const payload = packet.payload;
-        // Only skip ANIMATING_MOVEMENT right after reconnect — during normal play let it through
-        if (payload.turnPhase === 'ANIMATING_MOVEMENT' && justReconnected && useGameStore.getState().networkRole === 'client') {
-          payload.turnPhase = 'RESOLVING_SPACE';
-        }
-        justReconnected = false;
-        useGameStore.getState().syncState(payload);
-      }
-      
-      if (packet.type === 'GAME_START') {
-        useGameStore.getState().syncState(packet.payload);
-      }
-
-      if (packet.type === 'RETURN_TO_LOBBY') {
-        useGameStore.getState().resetToLobby();
-      }
-    };
-
-    NetworkManager.onMessage(handleMessage);
-
-    return () => {
-      // Cleanup is handled by NetworkManager internally
-    };
+    NetworkManager.onMessage(handleGamePacket);
   }, []);
 
   // ─────────────────────────────────────────────────
   // CAMÉRA DYNAMIQUE : Shared values for board translation
   // ─────────────────────────────────────────────────
-  const translateX = useSharedValue(0);
-  const translateY = useSharedValue(0);
-  // Saved offsets for pan gesture continuity
+  const translateX = useSharedValue(HOME_X);
+  const translateY = useSharedValue(HOME_Y);
+  const scale = useSharedValue(1);
+  // Saved values for gesture continuity
   const savedX = useSharedValue(0);
   const savedY = useSharedValue(0);
+  const savedScale = useSharedValue(1);
+  const [isOverview, setIsOverview] = useState(false);
 
-  /**
-   * Smoothly center the camera on a given board position index.
-   * Centers on VISIBLE_CENTER_Y to account for top/bottom HUD bars.
-   * No hard clamp — the decorative table surface fills all visible space.
-   */
+  /** Smoothly center the camera on a given board position index. */
   const centerOnPosition = useCallback((position: number) => {
+    // Vue d'ensemble : tout est déjà visible, la caméra ne bouge pas
+    if (scale.value < FIT_SCALE * 1.15) return;
     const center = getTileCenter(position);
-    // Offset by TABLE_PADDING because the board is shifted inside the wrapper
-    const targetX = SCREEN_WIDTH / 2 - (center.x + TABLE_PADDING);
-    const targetY = VISIBLE_CENTER_Y - (center.y + TABLE_PADDING);
-    translateX.value = withSpring(targetX, SPRING_CONFIG);
-    translateY.value = withSpring(targetY, SPRING_CONFIG);
+    const zoom = scale.value * LOOK_AT;
+    translateX.value = withSpring(HOME_X - (center.x - BOARD_SIZE / 2) * zoom, SPRING_CONFIG);
+    translateY.value = withSpring(HOME_Y - (center.y - BOARD_SIZE / 2) * zoom, SPRING_CONFIG);
   }, []);
 
-  /**
-   * Pan gesture for manual board exploration.
-   * Camera auto-recenters on the next turn or animation.
-   */
+  const toggleOverview = () => {
+    const next = !isOverview;
+    setIsOverview(next);
+    if (next) {
+      scale.value = withSpring(FIT_SCALE, SPRING_CONFIG);
+      translateX.value = withSpring(HOME_X, SPRING_CONFIG);
+      translateY.value = withSpring(HOME_Y, SPRING_CONFIG);
+      return;
+    }
+    const center = getTileCenter(players[currentPlayerIndex]?.position ?? 0);
+    scale.value = withSpring(1, SPRING_CONFIG);
+    translateX.value = withSpring(HOME_X - (center.x - BOARD_SIZE / 2) * LOOK_AT, SPRING_CONFIG);
+    translateY.value = withSpring(HOME_Y - (center.y - BOARD_SIZE / 2) * LOOK_AT, SPRING_CONFIG);
+  };
+
+  // Glisser pour explorer. Le plateau ne peut pas sortir de l'écran.
   const panGesture = Gesture.Pan()
+    .minDistance(8)
     .onStart(() => {
       'worklet';
       savedX.value = translateX.value;
@@ -151,9 +117,30 @@ export const GameScreen = () => {
     })
     .onUpdate((e) => {
       'worklet';
-      translateX.value = savedX.value + e.translationX;
-      translateY.value = savedY.value + e.translationY;
+      const limit = (BOARD_SIZE / 2) * scale.value;
+      translateX.value = Math.min(HOME_X + limit, Math.max(HOME_X - limit, savedX.value + e.translationX));
+      translateY.value = Math.min(HOME_Y + limit, Math.max(HOME_Y - limit, savedY.value + e.translationY));
     });
+
+  // Pincer pour zoomer autour du point regardé
+  const pinchGesture = Gesture.Pinch()
+    .onStart(() => {
+      'worklet';
+      savedScale.value = scale.value;
+    })
+    .onUpdate((e) => {
+      'worklet';
+      const next = Math.min(MAX_SCALE, Math.max(FIT_SCALE, savedScale.value * e.scale));
+      const ratio = next / scale.value;
+      translateX.value = HOME_X + (translateX.value - HOME_X) * ratio;
+      translateY.value = HOME_Y + (translateY.value - HOME_Y) * ratio;
+      scale.value = next;
+    })
+    .onEnd(() => {
+      'worklet';
+      runOnJS(setIsOverview)(scale.value < FIT_SCALE * 1.15);
+    });
+  const boardGesture = Gesture.Simultaneous(panGesture, pinchGesture);
 
   /**
    * Animated style applied to the board container.
@@ -163,6 +150,7 @@ export const GameScreen = () => {
     transform: [
       { translateX: translateX.value },
       { translateY: translateY.value },
+      { scale: scale.value },
     ],
   }));
 
@@ -191,11 +179,11 @@ export const GameScreen = () => {
   // Generate diamond pattern positions for the table surface
   const diamonds = React.useMemo(() => {
     const result = [];
-    const rows = 14;
-    const cols = 14;
-    const totalW = BOARD_SIZE + TABLE_PADDING * 2;
-    const sX = totalW / cols;
-    const sY = totalW / rows;
+    // Motif discret : 7×7 suffit et évite ~150 vues sous le plateau
+    const rows = 7;
+    const cols = 7;
+    const sX = TOTAL_SIZE / cols;
+    const sY = TOTAL_SIZE / rows;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         result.push({
@@ -211,7 +199,7 @@ export const GameScreen = () => {
   return (
     <View style={styles.container}>
       {/* Layer 1: Pannable & animated board container (includes table surface) */}
-      <GestureDetector gesture={panGesture}>
+      <GestureDetector gesture={boardGesture}>
         <Animated.View style={[styles.boardWrapper, boardAnimatedStyle]}>
           {/* Decorative table surface — Sandy terrain */}
           <View style={styles.tableSurface}>
@@ -247,6 +235,16 @@ export const GameScreen = () => {
         </Animated.View>
       </GestureDetector>
 
+      <TouchableOpacity
+        style={styles.overviewButton}
+        onPress={toggleOverview}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel={isOverview ? 'Suivre le pion' : 'Voir tout le plateau'}
+      >
+        <Text style={styles.overviewIcon}>{isOverview ? '🔍' : '🗺️'}</Text>
+      </TouchableOpacity>
+
       {/* Layer 2: Fixed HUD overlay (passes through touches to board) */}
       {!isSpectator && <HUDLayer />}
 
@@ -259,8 +257,6 @@ export const GameScreen = () => {
     </View>
   );
 };
-
-const TOTAL_SIZE = BOARD_SIZE + TABLE_PADDING * 2;
 
 const styles = StyleSheet.create({
   container: {
@@ -331,6 +327,23 @@ const styles = StyleSheet.create({
     left: TABLE_PADDING,
     width: BOARD_SIZE,
     height: BOARD_SIZE,
+  },
+  overviewButton: {
+    position: 'absolute',
+    top: TOP_BAR_HEIGHT + 10,
+    right: 12,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(18, 18, 18, 0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+    zIndex: 110,
+  },
+  overviewIcon: {
+    fontSize: 20,
   },
   spectatorBanner: {
     position: 'absolute',

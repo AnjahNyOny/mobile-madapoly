@@ -64,6 +64,15 @@ Pour nettoyer vos terminaux et stopper les serveurs :
 pkill -f "expo start" ; pkill -f "relay-server/server.js" ; pkill -f "node server.js"
 ```
 
+### Vérifications
+
+```bash
+npm run typecheck   # types TypeScript
+npm test            # règles du jeu, réseau et 150 parties simulées
+```
+
+Les règles sont des fonctions pures dans `src/engine/` (`rules.ts` pour les règles, `botPlayer.ts` pour les bots).
+
 ## 🌐 Déploiement Web (Production)
 
 L'application peut également être compilée et servie via le web :

@@ -18,13 +18,15 @@ export const useBotLogic = () => {
   const board = useGameStore((s) => s.board);
   const activeTradeOffer = useGameStore((s) => s.activeTradeOffer);
   const networkRole = useGameStore((s) => s.networkRole);
+  const isPaused = useGameStore((s) => s.soloPausedAt !== null);
 
   useEffect(() => {
     // Seul l'hôte (ou la partie locale) exécute la logique de jeu.
     if (networkRole === 'client' || networkRole === 'spectator') return;
+    if (isPaused) return;
     const action = nextAutoAction(useGameStore.getState());
     if (!action) return;
     const timer = setTimeout(action.run, action.delay * speedFactor());
     return () => clearTimeout(timer);
-  }, [turnPhase, currentPlayerIndex, players, board, activeTradeOffer, networkRole]);
+  }, [turnPhase, currentPlayerIndex, players, board, activeTradeOffer, networkRole, isPaused]);
 };

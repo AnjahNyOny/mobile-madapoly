@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { StyleSheet, View, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from '@expo-google-fonts/inter/useFonts';
@@ -15,12 +15,15 @@ import { LobbyScreen } from './src/screens/LobbyScreen';
 import { COLORS } from './src/styles/theme';
 import { useGameStore } from './src/store/useGameStore';
 import { preloadSounds } from './src/utils/soundEffects';
+import { startAutoSave } from './src/utils/soloSave';
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();
 
 export default function App() {
   const appScreen = useGameStore((s) => s.appScreen);
+
+  useEffect(() => startAutoSave(), []);
 
   const [fontsLoaded] = useFonts({
     Inter_400Regular,

@@ -4,6 +4,8 @@ import { useGameStore } from '../../store/useGameStore';
 import { COLORS, BORDER_RADIUS } from '../../styles/theme';
 import { isMusicEnabled, isSfxEnabled, setMusicEnabled, setSfxEnabled } from '../../utils/soundPrefs';
 import { playBgMusic, stopBgMusic } from '../../utils/soundEffects';
+import { useSoloPause } from '../../hooks/useSoloPause';
+import { HowToPlay } from './HowToPlay';
 import { isFastMode, setFastMode } from '../../utils/gameSpeed';
 
 /**
@@ -14,6 +16,8 @@ export const SettingsButton = () => {
   const [showMenu, setShowMenu] = useState(false);
   const [showForfeitConfirm, setShowForfeitConfirm] = useState(false);
   const [showQuitConfirm, setShowQuitConfirm] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  useSoloPause(showMenu || showForfeitConfirm || showQuitConfirm || showHelp, 'menu');
   const [musicOn, setMusicOn] = useState(isMusicEnabled());
   const [sfxOn, setSfxOn] = useState(isSfxEnabled());
   const [fastOn, setFastOn] = useState(isFastMode());
@@ -113,6 +117,18 @@ export const SettingsButton = () => {
 
             <View style={styles.menuDivider} />
 
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={() => {
+                setShowMenu(false);
+                setShowHelp(true);
+              }}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.menuIcon}>❓</Text>
+              <Text style={styles.menuText}>Comment jouer</Text>
+            </TouchableOpacity>
+
             {/* Abandonner */}
             {canForfeit && (
             <TouchableOpacity
@@ -143,6 +159,8 @@ export const SettingsButton = () => {
           </View>
         </TouchableOpacity>
       </Modal>
+
+      <HowToPlay visible={showHelp} onClose={() => setShowHelp(false)} doneLabel="Reprendre" />
 
       {/* Forfeit Confirmation Modal */}
       <Modal
@@ -190,9 +208,11 @@ export const SettingsButton = () => {
             <Text style={styles.modalIcon}>🚪</Text>
             <Text style={styles.modalTitle}>Quitter la partie ?</Text>
             <Text style={styles.modalDescription}>
-              {networkRole === 'client'
+              {networkRole === 'local'
+                ? 'Votre partie est sauvegardée. Vous pourrez la reprendre depuis l\'accueil.'
+                : networkRole === 'client'
                 ? 'Vous allez retourner à l\'accueil. La partie continuera sans vous.'
-                : 'Vous allez retourner à l\'accueil. La partie sera perdue.'}
+                : 'Vous allez retourner à l\'accueil. La partie sera perdue pour tous.'}
             </Text>
             <View style={styles.modalActions}>
               <TouchableOpacity

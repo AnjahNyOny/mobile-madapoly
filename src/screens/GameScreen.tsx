@@ -18,6 +18,7 @@ import { HUDLayer } from '../components/ui/HUDLayer';
 import { useBotLogic } from '../hooks/useBotLogic';
 import { useGameSounds } from '../hooks/useGameSounds';
 import { useGameHaptics } from '../hooks/useGameHaptics';
+import { usePauseInBackground } from '../hooks/useSoloPause';
 import { CameraController } from '../utils/CameraController';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -64,6 +65,7 @@ export const GameScreen = () => {
   // ── Sound effects: reacts to game state changes (dice, rent, jail, depart) ──
   useGameSounds();
   useGameHaptics();
+  usePauseInBackground();
 
   // ── Network message handler for all game messages ──
   useEffect(() => {

@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { StyleSheet, View, Text, Modal, TouchableOpacity, ScrollView, TextInput, Image } from 'react-native';
 
+import { useSoloPause } from '../../hooks/useSoloPause';
 import { TOKEN_IMAGES } from '../../constants/tokens';
 import { useGameStore } from '../../store/useGameStore';
 import { COLORS, BORDER_RADIUS } from '../../styles/theme';
@@ -23,6 +24,9 @@ export const TradeModal = ({ visible, onClose, onCounterOffer }: TradeModalProps
   const cancelTrade = useGameStore(s => s.cancelTrade);
 
   const localPlayer = players.find(p => p.id === localPlayerId);
+
+  // Préparer une offre prend plus de 15 s : le jeu solo attend
+  useSoloPause(visible && !activeTradeOffer, 'trade');
 
   // ── CREATE MODE STATE ──
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);

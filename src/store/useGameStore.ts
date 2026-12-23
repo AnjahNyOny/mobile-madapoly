@@ -96,6 +96,11 @@ interface GameActions {
   
   // ── Turn Timeout Management ──
   startTurnTimeout: (durationMs?: number) => void;
+  restartPhaseTimer: () => void;
+
+  // ── Pause (solo uniquement) ──
+  pauseSolo: (reason: string) => void;
+  resumeSolo: (reason: string) => void;
   clearTurnTimeout: () => void;
   setTurnTimeRemaining: (remaining: number | null) => void;
 }
@@ -122,6 +127,7 @@ interface GameStoreState extends GameState {
   winCondition: WinCondition;
   chronoEndTime: number | null;
   turnTimeRemaining: number | null;
+  soloPausedAt: number | null; // Début de la pause en cours, sinon null
 
   // UI Modal states (local only, not not broadcasted)
   selectedPlayerIdForProps: string | null;
@@ -147,6 +153,9 @@ const broadcastIfHost = (getState: () => GameStoreState) => {
     saveGameState({ ...payload, chanceDeck, communityChestDeck, _connectedClients: connectedClients });
   }
 };
+
+/** Raisons de pause actives : la partie reprend quand il n'en reste aucune. */
+const pauseReasons = new Set<string>();
 
 let eventSeq = 0;
 let lastSyncedEventId: string | undefined;
@@ -270,6 +279,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     winCondition: { type: 'last_standing' },
     chronoEndTime: null,
     turnTimeRemaining: null,
+    soloPausedAt: null,
     
     // Initial UI states
     selectedPlayerIdForProps: null,
@@ -289,7 +299,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     const { chronoEndTime, turnPhase, board, networkRole } = get();
     if (isReplica(networkRole)) return;
     if (turnPhase === 'GAME_OVER') return;
-    if (!chronoEndTime || Date.now() < chronoEndTime) return;
+    if (get().soloPausedAt || !chronoEndTime || Date.now() < chronoEndTime) return;
     const winner = richest();
     endGame(winner, `Temps écoulé ! ${winner?.name || '?'} gagne avec une fortune de ${formatCurrency(computeNetWorth(winner, board))} !`);
   },
@@ -422,8 +432,6 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       networkStatus: 'connected',
       clientId: null,
       localPlayerId: null,
-      localPlayerName: 'Joueur',
-      localPlayerAvatar: 'lemur-madagascar',
       appScreen: 'lobby',
       connectedClients: [],
       intentionalQuit: true,
@@ -1619,6 +1627,9 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       return;
     }
 
+    // En pause : restartPhaseTimer relancera le compte à la reprise
+    if (get().soloPausedAt) return;
+
     // Host AND local manage the actual timeout
     // Clear existing timers
     if (turnTimeoutTimer) {
@@ -1668,6 +1679,34 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       }
       get().handleTimeout();
     }, durationMs);
+  },
+
+  /** Relance le compte à rebours adapté à la phase en cours. */
+  restartPhaseTimer: () => {
+    const { turnPhase, players } = get();
+    if (players.length === 0) return;
+    if (turnPhase === 'IN_DEBT') get().startTurnTimeout(DEBT_TIMEOUT_MS);
+    else if (['WAITING_FOR_DICE', 'WAITING_FOR_DECISION', 'IN_JAIL_DECISION'].includes(turnPhase)) {
+      get().startTurnTimeout();
+    }
+  },
+
+  pauseSolo: (reason) => {
+    pauseReasons.add(reason);
+    if (get().soloPausedAt || get().networkRole !== 'local') return;
+    get().clearTurnTimeout();
+    set({ soloPausedAt: Date.now() });
+  },
+
+  resumeSolo: (reason) => {
+    pauseReasons.delete(reason);
+    const { soloPausedAt, chronoEndTime } = get();
+    if (!soloPausedAt || pauseReasons.size > 0) return;
+    set({
+      soloPausedAt: null,
+      chronoEndTime: chronoEndTime ? chronoEndTime + Date.now() - soloPausedAt : null,
+    });
+    if (get().appScreen === 'game') get().restartPhaseTimer();
   },
 
   clearTurnTimeout: () => {

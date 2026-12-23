@@ -6,6 +6,11 @@ import { handleHostRequest } from '../network/gameMessages';
 import { useGameStore, getNetworkSnapshot } from '../store/useGameStore';
 import { RELAY_URL, RELAY_HTTP_URL } from '../constants/config';
 import { saveSession, loadSession, clearSession, loadGameState, clearGameState, saveHostSecret, getHostSecret, removeHostSecret } from '../utils/sessionStorage';
+import { readJson, writeJson } from '../utils/kv';
+import { loadSoloSave, resumeSoloGame, SOLO_PLAYER_ID, SoloSave } from '../utils/soloSave';
+import { HowToPlay } from '../components/ui/HowToPlay';
+import { computeNetWorth } from '../engine/rules';
+import { formatCurrency } from '../utils/mathHelpers';
 import { getRandomBotNames } from '../utils/botNames';
 import { TOKENS, TOKEN_IMAGES, pickBotTokens } from '../constants/tokens';
 import LogoLemur from '../../assets/images/logo-lemur.svg';
@@ -13,6 +18,8 @@ import LogoLemur from '../../assets/images/logo-lemur.svg';
 type LobbyMode = 'select' | 'host' | 'client' | 'online_host' | 'online_client';
 
 
+
+const TUTORIAL_KEY = 'madapoly_tutorial_seen';
 
 /** Après une partie en réseau, le lobby se rouvre sur la room encore active. */
 const initialMode = (): LobbyMode => {
@@ -24,9 +31,21 @@ const initialMode = (): LobbyMode => {
   return 'select';
 };
 
+const describeSave = ({ state }: SoloSave) => {
+  const me = state.players.find(p => p.id === SOLO_PLAYER_ID)!;
+  const rivals = state.players.filter(p => p.id !== me.id && !p.isBankrupt).length;
+  return `Tour ${state.turnCount}  •  Fortune ${formatCurrency(computeNetWorth(me, state.board))}  •  ${rivals} adversaire${rivals > 1 ? 's' : ''}`;
+};
+
 export const LobbyScreen = () => {
   const [mode, setMode] = useState<LobbyMode>(initialMode);
-  const [tokenExpanded, setTokenExpanded] = useState(false);
+  const [soloSave, setSoloSave] = useState<SoloSave | null>(null);
+  // 'first' : affiché avant la toute première partie, qui démarre ensuite
+  const [help, setHelp] = useState<'none' | 'menu' | 'first'>('none');
+
+  useEffect(() => {
+    loadSoloSave().then(setSoloSave);
+  }, []);
   const [expandedMode, setExpandedMode] = useState<'solo' | 'lan' | 'online' | null>('solo');
 
   const toggleMode = (mode: 'solo' | 'lan' | 'online') => {
@@ -595,12 +614,24 @@ export const LobbyScreen = () => {
   const maxBotsForHost = 8 - 1 - connectedClients.length; // 8 - host - clients
   const minBotsForHost = Math.max(0, 1 - connectedClients.length); // ensure >= 2 total
 
+  const handleStartSolo = async () => {
+    if (await readJson(TUTORIAL_KEY)) startSolo();
+    else setHelp('first');
+  };
+
+  const closeHelp = () => {
+    const startAfter = help === 'first';
+    setHelp('none');
+    writeJson(TUTORIAL_KEY, true);
+    if (startAfter) startSolo();
+  };
+
   const startSolo = () => {
     setMode('host');
     setNetworkRole('local');
-    setLocalPlayerId('player1');
+    setLocalPlayerId(SOLO_PLAYER_ID);
     const playersSetup: {id: string, name: string, avatar: string, isBot: boolean}[] = [
-      { id: 'player1', name: localPlayerName, avatar: localPlayerAvatar, isBot: false },
+      { id: SOLO_PLAYER_ID, name: localPlayerName, avatar: localPlayerAvatar, isBot: false },
     ];
     const botNames = getRandomBotNames(botCount);
     const botTokens = pickBotTokens(botCount, [localPlayerAvatar]);
@@ -734,6 +765,7 @@ export const LobbyScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
+      <HowToPlay visible={help !== 'none'} onClose={closeHelp} doneLabel={help === 'first' ? 'Jouer' : 'Compris'} />
       {mode !== 'select' && (
         <TouchableOpacity style={styles.backBtn} onPress={handleBackPress} activeOpacity={0.7}>
           <Text style={styles.backBtnText}>←</Text>
@@ -749,11 +781,25 @@ export const LobbyScreen = () => {
             <LogoLemur width={120} height={120} />
             <Text style={styles.mainTitle}>MADAPOLY</Text>
             <Text style={styles.subTitle}>Ariary Luxe Edition</Text>
+            <TouchableOpacity style={styles.helpBtn} onPress={() => setHelp('menu')} activeOpacity={0.7}>
+              <Text style={styles.helpBtnText}>❓ Comment jouer</Text>
+            </TouchableOpacity>
           </View>
 
           {connectionError ? <Text style={styles.errorText}>{connectionError}</Text> : null}
 
           <View style={styles.content}>
+
+            {/* ── PARTIE SAUVEGARDÉE ── */}
+            {soloSave && (
+              <TouchableOpacity style={styles.resumeCard} onPress={() => resumeSoloGame(soloSave)} activeOpacity={0.8}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.resumeTitle}>Reprendre la partie solo</Text>
+                  <Text style={styles.resumeMeta}>{describeSave(soloSave)}</Text>
+                </View>
+                <Text style={styles.resumeIcon}>▶</Text>
+              </TouchableOpacity>
+            )}
 
             {/* ── IDENTITÉ ── */}
             <View style={styles.section}>
@@ -808,9 +854,10 @@ export const LobbyScreen = () => {
                     <View style={styles.modeBody}>
                       <WinOptions />
                       <BotStepper min={1} max={7} />
-                      <TouchableOpacity style={styles.launchBtn} onPress={startSolo}>
-                        <Text style={styles.launchBtnText}>LANCER</Text>
+                      <TouchableOpacity style={styles.launchBtn} onPress={handleStartSolo}>
+                        <Text style={styles.launchBtnText}>{soloSave ? 'NOUVELLE PARTIE' : 'LANCER'}</Text>
                       </TouchableOpacity>
+                      {soloSave && <Text style={styles.saveHint}>Remplace la partie sauvegardée</Text>}
                     </View>
                   )}
                 </View>
@@ -1304,6 +1351,20 @@ const styles = StyleSheet.create({
 
   // ── Misc ──
   waitText: { color: COLORS.textSecondary, fontFamily: 'Inter_400Regular', fontSize: 15, textAlign: 'center', marginBottom: 8 },
+  saveHint: { color: '#A9A9C8', fontFamily: 'Inter_400Regular', fontSize: 12, textAlign: 'center', marginTop: 8 },
+  helpBtn: { minHeight: 44, paddingHorizontal: 16, marginTop: 4, justifyContent: 'center' },
+  helpBtnText: { color: '#D8D8E6', fontFamily: 'Inter_600SemiBold', fontSize: 14 },
+  resumeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    marginBottom: 20,
+    borderRadius: BORDER_RADIUS.lg,
+    backgroundColor: COLORS.primary,
+  },
+  resumeTitle: { color: COLORS.white, fontFamily: 'Inter_900Black', fontSize: 16 },
+  resumeMeta: { color: 'rgba(255,255,255,0.85)', fontFamily: 'Inter_400Regular', fontSize: 13, marginTop: 4 },
+  resumeIcon: { color: COLORS.white, fontSize: 20, marginLeft: 12 },
   hintText: { color: COLORS.textMuted, fontFamily: 'Inter_400Regular', fontSize: 12, textAlign: 'center', marginBottom: 8 },
   errorText: { color: COLORS.danger, fontFamily: 'Inter_700Bold', fontSize: 14, textAlign: 'center', paddingHorizontal: 20, marginBottom: 10 },
   backBtn: {

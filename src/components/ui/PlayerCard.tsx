@@ -1,6 +1,9 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Image } from 'react-native';
 import { TOKEN_IMAGES } from '../../constants/tokens';
+import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
+import { playerColor } from '../../constants/players';
+import { formatCurrency } from '../../utils/mathHelpers';
 import { useGameStore } from '../../store/useGameStore';
 import { Player } from '../../types';
 import { COLORS, SPACING, BORDER_RADIUS } from '../../styles/theme';
@@ -8,6 +11,7 @@ import { COLORS, SPACING, BORDER_RADIUS } from '../../styles/theme';
 interface PlayerCardProps {
   player: Player;
   isActive: boolean;
+  index: number;
 }
 
 /**
@@ -15,26 +19,49 @@ interface PlayerCardProps {
  * Name, Balance, and jail icon if applicable.
  * The active player's card is visually highlighted.
  */
-export const PlayerCard = React.memo(({ player, isActive }: PlayerCardProps) => {
+export const PlayerCard = React.memo(({ player, isActive, index }: PlayerCardProps) => {
   const isBankrupt = player.isBankrupt;
   const setSelectedPlayerIdForProps = useGameStore(s => s.setSelectedPlayerIdForProps);
-  
-  
+  const color = playerColor(index);
+
+  // Montant gagné ou perdu, affiché brièvement au-dessus de la carte
+  const previousBalance = useRef(player.balance);
+  const [delta, setDelta] = useState<{ amount: number; key: number } | null>(null);
+  useEffect(() => {
+    const amount = player.balance - previousBalance.current;
+    previousBalance.current = player.balance;
+    if (amount === 0 || isBankrupt) return;
+    setDelta({ amount, key: Date.now() });
+    const timer = setTimeout(() => setDelta(null), 1500);
+    return () => clearTimeout(timer);
+  }, [player.balance, isBankrupt]);
+
   return (
     <TouchableOpacity 
       activeOpacity={0.8}
       onPress={() => setSelectedPlayerIdForProps(player.id)}
       style={[
         styles.card,
-        isActive && !isBankrupt && styles.cardActive,
+        isActive && !isBankrupt && [styles.cardActive, { borderColor: color }],
         isBankrupt && styles.cardBankrupt,
       ]}
     >
-      {/* Active indicator dot */}
-      {isActive && !isBankrupt && <View style={styles.activeDot} />}
+      {delta && (
+        <Animated.View
+          key={delta.key}
+          entering={FadeInDown.duration(220)}
+          exiting={FadeOutUp.duration(300)}
+          style={[styles.delta, delta.amount > 0 ? styles.deltaGain : styles.deltaLoss]}
+          pointerEvents="none"
+        >
+          <Text style={styles.deltaText}>
+            {delta.amount > 0 ? '+' : '−'}{formatCurrency(Math.abs(delta.amount))}
+          </Text>
+        </Animated.View>
+      )}
 
       {/* Player avatar circle */}
-      <View style={[styles.avatar, isActive && !isBankrupt && styles.avatarActive]}>
+      <View style={[styles.avatar, { borderColor: color }]}>
         {isBankrupt ? (
           <Text style={styles.avatarText}>💀</Text>
         ) : TOKEN_IMAGES[player.avatar] ? (
@@ -66,7 +93,7 @@ export const PlayerCard = React.memo(({ player, isActive }: PlayerCardProps) => 
           isActive && !isBankrupt && styles.balanceActive,
           isBankrupt && styles.balanceBankrupt,
         ]}>
-          {isBankrupt ? 'FAILLITE' : `${player.balance.toLocaleString()} AR`}
+          {isBankrupt ? 'FAILLITE' : formatCurrency(player.balance)}
         </Text>
       </View>
     </TouchableOpacity>
@@ -93,32 +120,34 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   cardActive: {
-    backgroundColor: 'rgba(225, 2, 20, 0.15)',
-    borderColor: COLORS.primary,
-    borderWidth: 1.5,
+    backgroundColor: 'rgba(18, 18, 18, 0.96)',
+    borderWidth: 2,
   },
-  activeDot: {
+  delta: {
     position: 'absolute',
-    top: -3,
-    right: -3,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: COLORS.secondary,
-    borderWidth: 1.5,
-    borderColor: COLORS.background,
+    top: -14,
+    right: 6,
+    zIndex: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  deltaGain: { backgroundColor: '#15803D' },
+  deltaLoss: { backgroundColor: '#C81E1E' },
+  deltaText: {
+    color: COLORS.white,
+    fontSize: 12,
+    fontFamily: 'Inter_900Black',
   },
   avatar: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 2,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 8,
-  },
-  avatarActive: {
-    backgroundColor: 'rgba(225, 2, 20, 0.25)',
   },
   avatarText: {
     fontSize: 16,
@@ -137,7 +166,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   name: {
-    color: COLORS.textSecondary,
+    color: '#C9C9DA',
     fontSize: 12,
     fontFamily: 'Inter_400Regular',
   },
@@ -153,7 +182,7 @@ const styles = StyleSheet.create({
     color: '#ff9500', // Orange pour indiquer l'avertissement
   },
   balance: {
-    color: COLORS.textSecondary,
+    color: '#C9C9DA',
     fontSize: 14,
     fontFamily: 'Inter_700Bold',
   },

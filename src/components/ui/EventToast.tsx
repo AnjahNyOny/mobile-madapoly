@@ -15,14 +15,17 @@ import { COLORS, BORDER_RADIUS } from '../../styles/theme';
 
 // Background colors per event type
 const EVENT_BG: Record<string, string> = {
-  'purchase': 'rgba(31, 178, 90, 0.95)',
-  'tax': 'rgba(235, 138, 19, 0.95)',
+  'purchase': 'rgba(18, 138, 67, 0.97)',
+  'tax': 'rgba(180, 83, 9, 0.97)',
   'jail': 'rgba(225, 2, 20, 0.95)',
-  'go-bonus': 'rgba(31, 178, 90, 0.95)',
-  'rent': 'rgba(235, 138, 19, 0.95)',
-  'info': 'rgba(56, 161, 219, 0.95)',
+  'go-bonus': 'rgba(18, 138, 67, 0.97)',
+  'rent': 'rgba(180, 83, 9, 0.97)',
+  'info': 'rgba(29, 95, 145, 0.97)',
   'bankruptcy': 'rgba(120, 10, 10, 0.95)',
-  'victory': 'rgba(254, 219, 1, 0.95)',
+  'victory': 'rgba(176, 125, 0, 0.97)',
+  'monopoly': 'rgba(124, 58, 237, 0.97)',
+  'error': 'rgba(185, 28, 28, 0.97)',
+  'build': 'rgba(18, 138, 67, 0.97)',
 };
 
 const TOAST_DURATION = 2500; // Auto-dismiss after 2.5s
@@ -66,7 +69,8 @@ export const EventToast = () => {
     pointerEvents: progress.value > 0.5 ? 'auto' as const : 'none' as const,
   }));
 
-  if (!lastEvent) return null;
+  // La carte tirée et l'écran de victoire affichent déjà le message en grand
+  if (!lastEvent || lastEvent.type === 'card' || lastEvent.type === 'victory') return null;
 
   const bgColor = EVENT_BG[lastEvent.type] || EVENT_BG.info;
 

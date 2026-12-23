@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { BoardSpace } from '../../constants';
 import { hasSpecialIcon, SPECIAL_TILE_SOURCES } from '../../constants/specialTileIcons';
 

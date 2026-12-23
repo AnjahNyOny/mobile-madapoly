@@ -14,15 +14,15 @@ const audioAvailable = Audio !== null;
 
 // Map des sons disponibles
 const SOUND_MAP: Record<string, any> = {
-  'dice-throw': require('../../assets/sounds/dice-throw.wav'),
+  'dice-throw': require('../../assets/sounds/dice-throw.mp3'),
   rebound2: require('../../assets/sounds/rebound2.wav'),
   'last-rebound': require('../../assets/sounds/last-rebound.wav'),
-  loyer: require('../../assets/sounds/loyer.wav'),
-  jail: require('../../assets/sounds/jail.wav'),
+  loyer: require('../../assets/sounds/loyer.mp3'),
+  jail: require('../../assets/sounds/jail.mp3'),
   depart: require('../../assets/sounds/depart.wav'),
-  'buy-property': require('../../assets/sounds/buy-property.wav'),
-  win: require('../../assets/sounds/win.wav'),
-  'bg-music': require('../../assets/sounds/bg_music.wav'),
+  'buy-property': require('../../assets/sounds/buy-property.mp3'),
+  win: require('../../assets/sounds/win.mp3'),
+  'bg-music': require('../../assets/sounds/bg_music.mp3'),
 };
 
 let preloadedSounds: Map<string, any> = new Map();
@@ -32,14 +32,18 @@ let preloadedSounds: Map<string, any> = new Map();
  */
 export const preloadSounds = async () => {
   if (!audioAvailable) return;
-  for (const [key, file] of Object.entries(SOUND_MAP)) {
-    try {
-      const { sound } = await Audio.Sound.createAsync(file, { shouldPlay: false });
-      preloadedSounds.set(key, sound);
-    } catch {
-      // ignore si un fichier manque
-    }
-  }
+  await Promise.all(
+    Object.entries(SOUND_MAP)
+      .filter(([key]) => key !== 'bg-music') // chargée par playBgMusic
+      .map(async ([key, file]) => {
+        try {
+          const { sound } = await Audio.Sound.createAsync(file, { shouldPlay: false });
+          preloadedSounds.set(key, sound);
+        } catch {
+          // ignore si un fichier manque
+        }
+      })
+  );
 };
 
 /**

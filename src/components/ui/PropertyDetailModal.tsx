@@ -1,9 +1,20 @@
 import React from 'react';
 import { StyleSheet, View, Text, Modal, TouchableOpacity } from 'react-native';
 import { useGameStore } from '../../store/useGameStore';
-import { STATIC_BOARD } from '../../constants';
+import { STATIC_BOARD, BoardSpace } from '../../constants';
 import { calculateRent, hasMonopoly } from '../../utils/rentCalculator';
+import { canBuild as ruleCanBuild, canMortgage as ruleCanMortgage, canSellHouse, unmortgageCost } from '../../engine/rules';
 import { COLORS, BORDER_RADIUS } from '../../styles/theme';
+
+const SPACE_HELP: Partial<Record<BoardSpace['type'], string>> = {
+  start: 'Recevez 200 AR à chaque passage.',
+  jail: 'Simple visite : rien à payer. En prison, sortez avec 50 AR, une carte ou un double.',
+  'free-parking': 'Pause : il ne se passe rien ici.',
+  'go-to-jail': 'Direction Tsiafahy, sans passer par la case Départ.',
+  'community-chest': 'Tirez une carte Magie-Magie.',
+  chance: 'Tirez une carte Ankamantatra.',
+  tax: 'Payez ce montant à la banque.',
+};
 
 export const PropertyDetailModal = () => {
   const selectedSpaceId = useGameStore(s => s.selectedSpaceIdForDetail);
@@ -27,23 +38,25 @@ export const PropertyDetailModal = () => {
   const record = board[space.id];
   const owner = record?.ownerId ? players.find(p => p.id === record.ownerId) : null;
   const isOwned = !!owner;
+  const isBuyable = ['property', 'railroad', 'utility'].includes(space.type);
   const isHostOrLocal = networkRole === 'host' || networkRole === 'local';
   const currentPlayer = players[currentPlayerIndex];
   const isRemoteClientPlayer = connectedClients.some(c => c.playerId === currentPlayer?.id);
   // isMine: host considers all their non-bot player properties as "theirs"
   const isMine = isHostOrLocal
-    ? isOwned && owner && !owner.isBot
-    : isOwned && owner?.id === localPlayerId;
+    ? !!owner && owner.id === currentPlayer?.id && !owner.isBot && !isRemoteClientPlayer || owner?.id === localPlayerId
+    : !!owner && owner.id === localPlayerId;
   const isMyTurn = isHostOrLocal
     ? !currentPlayer?.isBot && !isRemoteClientPlayer
     : currentPlayer?.id === localPlayerId;
 
-  const hasMono = isMine && space.type === 'property' && space.color ? hasMonopoly(owner.id, space.color, board) : false;
-  const canBuild = hasMono && isMyTurn && record.houseCount < 5 && owner.balance >= (space.buildCost || 0) && !record.isMortgaged;
-  const canSell = isMine && isMyTurn && space.type === 'property' && record.houseCount > 0;
-  
-  const canMortgage = isMine && isMyTurn && !record.isMortgaged;
-  const canUnmortgage = isMine && isMyTurn && record.isMortgaged && owner.balance >= Math.ceil((space.price || 0) / 2 * 1.1);
+  // Mêmes règles que le moteur : un bouton actif est toujours accepté
+  const mine = isMine && isMyTurn ? owner : null;
+  const hasMono = !!owner && !!space.color && hasMonopoly(owner.id, space.color, board);
+  const canBuild = !!mine && ruleCanBuild(mine, space.id, board);
+  const canSell = !!mine && canSellHouse(mine.id, space.id, board);
+  const canMortgage = !!mine && ruleCanMortgage(mine.id, space.id, board);
+  const canUnmortgage = !!mine && !!record.isMortgaged && mine.balance >= unmortgageCost(space);
 
   // Render details based on space type
   const renderDetails = () => {
@@ -87,7 +100,7 @@ export const PropertyDetailModal = () => {
 
     return (
       <View style={styles.detailsContainer}>
-        <Text style={styles.infoText}>Type de case : {space.type}</Text>
+        <Text style={styles.infoText}>{SPACE_HELP[space.type]}</Text>
       </View>
     );
   };
@@ -110,17 +123,17 @@ export const PropertyDetailModal = () => {
           {/* Card Body */}
           <View style={styles.cardBody}>
             {/* Ownership status */}
-            <View style={styles.ownerBox}>
+            {isBuyable && <View style={styles.ownerBox}>
               <Text style={styles.ownerLabel}>PROPRIÉTAIRE</Text>
               <Text style={[styles.ownerName, !isOwned && styles.ownerNone]}>
                 {isOwned ? owner.name : 'Banque (Libre)'}
               </Text>
-            </View>
+            </View>}
 
             {/* Price */}
             {space.price && (
               <View style={styles.priceBox}>
-                <Text style={styles.priceLabel}>PRIX D'ACHAT</Text>
+                <Text style={styles.priceLabel}>{isBuyable ? "PRIX D'ACHAT" : 'MONTANT À PAYER'}</Text>
                 <Text style={styles.priceValue}>{space.price} AR</Text>
               </View>
             )}
@@ -191,7 +204,7 @@ export const PropertyDetailModal = () => {
                       onPress={() => unmortgageProperty(space.id)}
                     >
                       <Text style={styles.actionBtnText}>Lever Hypothèque</Text>
-                      <Text style={styles.actionBtnPrice}>(-{Math.ceil((space.price / 2) * 1.1)} AR)</Text>
+                      <Text style={styles.actionBtnPrice}>(-{unmortgageCost(space)} AR)</Text>
                     </TouchableOpacity>
                   )}
                 </View>

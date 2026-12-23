@@ -30,12 +30,13 @@ export const JailPanel = () => {
   const useJailCard = useGameStore((s) => s.useJailCard);
   const rollForJailBreak = useGameStore((s) => s.rollForJailBreak);
 
+  const networkRole = useGameStore((s) => s.networkRole);
+  const connectedClients = useGameStore((s) => s.connectedClients);
+
   const currentPlayer = players[currentPlayerIndex];
   if (!currentPlayer) return null;
   if (turnPhase !== 'IN_JAIL_DECISION') return null;
 
-  const networkRole = useGameStore((s) => s.networkRole);
-  const connectedClients = useGameStore((s) => s.connectedClients);
   const isHostOrLocal = networkRole === 'host' || networkRole === 'local';
   const isRemoteClientPlayer = connectedClients.some(c => c.playerId === currentPlayer?.id);
   const isLocalPlayer = isHostOrLocal
@@ -46,36 +47,6 @@ export const JailPanel = () => {
   const canPayBail = currentPlayer.balance >= 50;
   const hasCard = currentPlayer.hasGetOutOfJailCard;
   const jailTurn = currentPlayer.jailTurns + 1;
-
-  const actions = [
-    {
-      key: 'pay',
-      icon: '💰',
-      label: 'Payer la caution',
-      detail: canPayBail ? '50 AR' : 'Pas assez (50 AR)',
-      onPress: payBail,
-      disabled: !canPayBail,
-      style: styles.payButton,
-    },
-    {
-      key: 'card',
-      icon: '🃏',
-      label: 'Utiliser une carte',
-      detail: hasCard ? 'Sortir de prison' : 'Aucune carte',
-      onPress: useJailCard,
-      disabled: !hasCard,
-      style: styles.cardButton,
-    },
-    {
-      key: 'roll',
-      icon: '🎲',
-      label: 'Tenter un double',
-      detail: jailTurn === 3 ? 'Dernière chance !' : 'Double = évasion',
-      onPress: rollForJailBreak,
-      disabled: false,
-      style: styles.rollButton,
-    },
-  ];
 
   return (
     <View style={styles.container}>

@@ -5,6 +5,8 @@ import { TOKEN_IMAGES } from '../../constants/tokens';
 import { useGameStore } from '../../store/useGameStore';
 import { STATIC_BOARD, COLOR_GROUPS, BoardSpace } from '../../constants';
 import { COLORS, BORDER_RADIUS } from '../../styles/theme';
+import { formatCurrency } from '../../utils/mathHelpers';
+import { buildableIds } from '../../engine/rules';
 import { calculateRent } from '../../utils/rentCalculator';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -45,6 +47,7 @@ export const PlayerPropertiesModal = () => {
   const setSelectedPlayerIdForProps = useGameStore(s => s.setSelectedPlayerIdForProps);
   const players = useGameStore(s => s.players);
   const board = useGameStore(s => s.board);
+  const openDetail = useGameStore(s => s.setSelectedSpaceIdForDetail);
 
   if (!selectedPlayerIdForProps) return null;
 
@@ -53,6 +56,7 @@ export const PlayerPropertiesModal = () => {
 
   const ownedSpaces: BoardSpace[] = STATIC_BOARD.filter(s => board[s.id]?.ownerId === player.id);
   const groups = groupByColor(ownedSpaces);
+  const buildable = buildableIds(player, board);
   const totalValue = portfolioValue(ownedSpaces, board);
 
   // Sort group keys: colors first (in COLOR_GROUPS order), then railroad, utility
@@ -97,7 +101,7 @@ export const PlayerPropertiesModal = () => {
           {ownedSpaces.length > 0 && (
             <View style={styles.valueRow}>
               <Text style={styles.valueLabel}>Valeur du portefeuille</Text>
-              <Text style={styles.valueAmount}>{totalValue.toLocaleString()} AR</Text>
+              <Text style={styles.valueAmount}>{formatCurrency(totalValue)}</Text>
             </View>
           )}
 
@@ -138,7 +142,12 @@ export const PlayerPropertiesModal = () => {
                       const typeLabel = getTypeLabel(space);
 
                       return (
-                        <View key={space.id} style={[styles.propertyRow, isMortgaged && styles.propertyRowMortgaged]}>
+                        <TouchableOpacity
+                          key={space.id}
+                          style={[styles.propertyRow, isMortgaged && styles.propertyRowMortgaged]}
+                          onPress={() => openDetail(space.id)}
+                          activeOpacity={0.7}
+                        >
                           <View style={[styles.colorBar, { backgroundColor: colorKey.startsWith('#') ? colorKey : '#555' }]} />
                           <View style={styles.propertyInfo}>
                             <View style={styles.propertyTopRow}>
@@ -170,7 +179,9 @@ export const PlayerPropertiesModal = () => {
                           {space.price && (
                             <Text style={styles.priceTag}>{space.price} AR</Text>
                           )}
-                        </View>
+                          {buildable.includes(space.id) && <Text style={styles.buildTag}>🏗️</Text>}
+                          <Text style={styles.chevron}>›</Text>
+                        </TouchableOpacity>
                       );
                     })}
                   </View>
@@ -185,6 +196,8 @@ export const PlayerPropertiesModal = () => {
 };
 
 const styles = StyleSheet.create({
+  buildTag: { fontSize: 16, marginLeft: 6 },
+  chevron: { color: '#8888B8', fontSize: 22, marginLeft: 8, marginRight: 4 },
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.75)',

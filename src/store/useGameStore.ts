@@ -6,7 +6,7 @@ import {
   applyTradeToBoard, autoLiquidate, canBuild, canMortgage, canSellHouse, computeNetWorth, getSpace,
   houseSellPrice, liquidationValue, mortgageValue, unmortgageCost, validateTrade, bankStock,
 } from '../engine/rules';
-import { shuffleArray } from '../utils/mathHelpers';
+import { formatCurrency, shuffleArray } from '../utils/mathHelpers';
 import { CHANCE_CARDS, COMMUNITY_CHEST_CARDS, GameCard } from '../constants/cards';
 import { NetworkManager } from '../network/NetworkManager';
 import { saveGameState, clearSession, clearGameState, loadSession, saveSession } from '../utils/sessionStorage';
@@ -291,7 +291,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     if (turnPhase === 'GAME_OVER') return;
     if (!chronoEndTime || Date.now() < chronoEndTime) return;
     const winner = richest();
-    endGame(winner, `Temps écoulé ! ${winner?.name || '?'} gagne avec une fortune de ${computeNetWorth(winner, board).toLocaleString('fr-FR')} AR !`);
+    endGame(winner, `Temps écoulé ! ${winner?.name || '?'} gagne avec une fortune de ${formatCurrency(computeNetWorth(winner, board))} !`);
   },
 
   setNetworkRole: (role, clientId = null) => {
@@ -1136,7 +1136,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     if (winCondition.type === 'fortune_limit') {
       const leader = richest();
       if (leader && computeNetWorth(leader, board) >= winCondition.amount) {
-        endGame(leader, `${leader.name} atteint ${winCondition.amount.toLocaleString('fr-FR')} AR et remporte la partie !`, '💰');
+        endGame(leader, `${leader.name} atteint ${formatCurrency(winCondition.amount)} et remporte la partie !`, '💰');
         return;
       }
     }

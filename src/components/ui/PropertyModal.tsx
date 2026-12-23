@@ -10,7 +10,9 @@ import Animated, {
   Extrapolation,
 } from 'react-native-reanimated';
 import { useGameStore } from '../../store/useGameStore';
-import { STATIC_BOARD } from '../../constants';
+import { STATIC_BOARD, COLOR_GROUPS } from '../../constants';
+import { calculateRent } from '../../utils/rentCalculator';
+import { formatCurrency } from '../../utils/mathHelpers';
 import { COLORS, SPACING, BORDER_RADIUS } from '../../styles/theme';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -38,6 +40,8 @@ export const PropertyModal = () => {
   const networkRole = useGameStore((s) => s.networkRole);
   const connectedClients = useGameStore((s) => s.connectedClients);
   const turnTimeRemaining = useGameStore((s) => s.turnTimeRemaining);
+
+  const board = useGameStore((s) => s.board);
 
   const currentPlayer = players[currentPlayerIndex];
   // Host/local controls all non-bot players; client only controls their own assigned player
@@ -77,7 +81,18 @@ export const PropertyModal = () => {
     opacity: interpolate(slideProgress.value, [0, 0.3, 1], [0, 1, 1], Extrapolation.CLAMP),
   }));
 
-  if (!space) return null;
+  // Démonté quand il est fermé : hors écran, il restait atteignable au clavier
+  if (!shouldShow) return null;
+
+  // Ce que l'achat rapporte : c'est l'information utile pour décider
+  const boardAfter = { ...board, [space.id]: { id: space.id, ownerId: currentPlayer.id, houseCount: 0 } };
+  const rentLabel = space.type === 'utility'
+    ? `${calculateRent(space, currentPlayer.id, 0, boardAfter, [1, 0])} × les dés`
+    : formatCurrency(calculateRent(space, currentPlayer.id, 0, boardAfter, null));
+  const group = space.color ? COLOR_GROUPS[space.color] : null;
+  const ownedAfter = group?.filter(id => boardAfter[id]?.ownerId === currentPlayer.id).length ?? 0;
+  const rival = group && players.find(p =>
+    p.id !== currentPlayer.id && group.every(id => id === space.id || board[id]?.ownerId === p.id));
 
   const typeInfo = TYPE_LABELS[space.type] || { icon: '🏠', label: 'Propriété' };
   const timeLeft = turnTimeRemaining !== null ? Math.ceil(turnTimeRemaining / 1000) : TIMER_SECONDS;
@@ -113,14 +128,23 @@ export const PropertyModal = () => {
           {/* Price */}
           <View style={styles.priceContainer}>
             <Text style={styles.priceLabel}>Prix d'achat</Text>
-            <Text style={styles.priceValue}>{space.price} AR</Text>
+            <Text style={styles.priceValue}>{formatCurrency(space.price || 0)}</Text>
           </View>
+
+          <Text style={styles.rentHint}>
+            Loyer perçu : <Text style={styles.rentHintStrong}>{rentLabel}</Text>
+            {group ? `   •   Groupe : ${ownedAfter}/${group.length}` : ''}
+          </Text>
+          {group && ownedAfter === group.length && (
+            <Text style={[styles.tip, styles.tipGood]}>🌟 Complète votre monopole !</Text>
+          )}
+          {rival && <Text style={[styles.tip, styles.tipWarn]}>⚠️ Il ne manque que ce terrain à {rival.name}</Text>}
 
           {/* Balance info */}
           <View style={styles.balanceRow}>
             <View style={styles.balanceItem}>
               <Text style={styles.balanceLabel}>Votre solde</Text>
-              <Text style={styles.balanceValue}>{currentPlayer?.balance?.toLocaleString()} AR</Text>
+              <Text style={styles.balanceValue}>{formatCurrency(currentPlayer.balance)}</Text>
             </View>
             <View style={styles.balanceDivider} />
             <View style={styles.balanceItem}>
@@ -129,7 +153,7 @@ export const PropertyModal = () => {
                 styles.balanceValue, 
                 { color: balanceAfter < 200 ? '#E10214' : COLORS.accent }
               ]}>
-                {balanceAfter.toLocaleString()} AR
+                {formatCurrency(balanceAfter)}
               </Text>
             </View>
           </View>
@@ -168,6 +192,17 @@ export const PropertyModal = () => {
 };
 
 const styles = StyleSheet.create({
+  rentHint: {
+    color: '#C9C9DA',
+    fontSize: 13,
+    fontFamily: 'Inter_400Regular',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  rentHintStrong: { color: COLORS.white, fontFamily: 'Inter_700Bold' },
+  tip: { fontSize: 13, fontFamily: 'Inter_700Bold', textAlign: 'center', marginBottom: 10, paddingHorizontal: 16 },
+  tipGood: { color: COLORS.gold },
+  tipWarn: { color: '#FF9F6B' },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0, 0, 0, 0.65)',

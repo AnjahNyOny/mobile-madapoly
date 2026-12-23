@@ -30,8 +30,8 @@ const turnActions: Record<string, (payload: any) => void> = {
  */
 export const handleHostRequest = (packet: Packet, socketId?: string): boolean => {
   const action = turnActions[packet.type];
-  const isTrade = ['REQUEST_TRADE', 'RESPOND_TRADE', 'CANCEL_TRADE'].includes(packet.type);
-  if (!action && !isTrade && packet.type !== 'REQUEST_FORFEIT') return false;
+  const isShared = ['REQUEST_TRADE', 'RESPOND_TRADE', 'CANCEL_TRADE', 'REQUEST_BID', 'REQUEST_AUCTION_PASS'].includes(packet.type);
+  if (!action && !isShared && packet.type !== 'REQUEST_FORFEIT') return false;
 
   const s = useGameStore.getState();
   const sender = s.connectedClients.find(c => c.socketId === socketId)?.playerId;
@@ -49,6 +49,13 @@ export const handleHostRequest = (packet: Packet, socketId?: string): boolean =>
       break;
     case 'REQUEST_TRADE':
       if (packet.payload?.fromPlayerId === sender) s.proposeTrade(packet.payload);
+      break;
+    // Le store vérifie que c'est bien à ce joueur de répondre
+    case 'REQUEST_BID':
+      s.placeBid(sender, packet.payload?.amount);
+      break;
+    case 'REQUEST_AUCTION_PASS':
+      s.passAuction(sender);
       break;
     case 'RESPOND_TRADE':
       if (offer?.toPlayerId === sender) s.respondToTrade(!!packet.payload?.accept);

@@ -182,8 +182,9 @@ export const PropertyModal = () => {
               style={styles.skipButton}
               onPress={() => skipPurchase()}
               activeOpacity={0.85}
+              accessibilityLabel="Ne pas acheter et mettre aux enchères"
             >
-              <Text style={styles.skipButtonText}>PASSER</Text>
+              <Text style={styles.skipButtonText}>ENCHÈRES</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -392,8 +393,7 @@ const styles = StyleSheet.create({
   },
   skipButtonText: {
     color: 'rgba(255,240,215,0.62)',
-    fontSize: 16,
+    fontSize: 14,
     fontFamily: 'Inter_700Bold',
-    letterSpacing: 1,
   },
 });

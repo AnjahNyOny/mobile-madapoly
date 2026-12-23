@@ -5,7 +5,7 @@
  * fonctions : un bouton actif correspond donc toujours à une action acceptée.
  */
 import { STATIC_BOARD, COLOR_GROUPS, RAILROAD_IDS, UTILITY_IDS, BoardSpace } from '../constants';
-import { BoardDynamicState, Player, TradeOffer } from '../types';
+import { Auction, BoardDynamicState, Player, TradeOffer } from '../types';
 import { hasMonopoly, countOwned } from '../utils/rentCalculator';
 
 export const BANK_HOUSES = 32;
@@ -186,7 +186,50 @@ export const botAcceptsTrade = (offer: Omit<TradeOffer, 'id'>, players: Player[]
   return myGain >= theirBonus * 0.5;
 };
 
+// ─── Enchères ───
+
+export const AUCTION_STEPS = [10, 50, 100];
+export const MIN_RAISE = AUCTION_STEPS[0];
+
+/** Joueur suivant capable de surenchérir, ou null si la vente est terminée. */
+export const nextAuctionTurn = (auction: Auction, players: Player[]): Pick<Auction, 'turnId' | 'activeIds'> | null => {
+  const start = auction.activeIds.indexOf(auction.turnId);
+  const order = [...auction.activeIds.slice(start + 1), ...auction.activeIds.slice(0, start + 1)];
+  const activeIds = order.filter(id => {
+    const p = players.find(x => x.id === id);
+    return id === auction.bidderId || (!!p && !p.isBankrupt && p.balance >= auction.bid + MIN_RAISE);
+  });
+  const turnId = activeIds.find(id => id !== auction.bidderId);
+  return turnId ? { turnId, activeIds } : null;
+};
+
+/** Terrains que personne ne possède. */
+export const freeSpaceIds = (board: BoardDynamicState) =>
+  STATIC_BOARD.filter(s => s.price && s.type !== 'tax' && !board[s.id]?.ownerId).map(s => s.id);
+
 // ─── Décisions des bots ───
+
+/** Prix maximal qu'un bot accepte de payer aux enchères. */
+export const botAuctionLimit = (bot: Player, spaceId: string, players: Player[], board: BoardDynamicState): number => {
+  const space = getSpace(spaceId)!;
+  const others = groupOf(space).filter(id => id !== spaceId);
+  const completesFor = (id: string) => others.length > 0 && others.every(g => board[g]?.ownerId === id);
+  const mine = completesFor(bot.id);
+  const interest = mine ? 1.7
+    : players.some(p => p.id !== bot.id && completesFor(p.id)) ? 1.3 // empêche un monopole adverse
+    : others.some(id => board[id]?.ownerId === bot.id) ? 1.1
+    : 0.85;
+  // Chaque bot évalue un peu différemment, mais toujours pareil pour un même terrain
+  const taste = 0.9 + ([...(bot.id + spaceId)].reduce((n, c) => n + c.charCodeAt(0), 0) % 5) * 0.05;
+  return Math.min(Math.round((space.price || 0) * interest * taste), bot.balance - (mine ? 20 : 100));
+};
+
+/** Prochaine offre du bot, ou null s'il se retire. */
+export const botAuctionBid = (bot: Player, auction: Auction, players: Player[], board: BoardDynamicState): number | null => {
+  const room = botAuctionLimit(bot, auction.spaceId, players, board) - auction.bid;
+  if (room < MIN_RAISE) return null;
+  return auction.bid + (room >= 150 ? 50 : MIN_RAISE);
+};
 
 const BOT_RESERVE = 200;
 

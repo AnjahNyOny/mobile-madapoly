@@ -447,6 +447,8 @@ export const LobbyScreen = () => {
           // If we just skipped animation, resolve the space now
           if (savedState.turnPhase === 'RESOLVING_SPACE') {
             setTimeout(() => useGameStore.getState().resolveSpace(), 100);
+          } else if (savedState.turnPhase === 'AUCTION') {
+            useGameStore.getState().restartPhaseTimer();
           }
         }
         setAppScreen('game');

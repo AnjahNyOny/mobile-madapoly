@@ -1,3 +1,4 @@
+import { Icon } from '../components/ui/Icon';
 import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, TextInput, SafeAreaView, ActivityIndicator, Clipboard, ScrollView, Platform, Animated, Easing, Image, LayoutAnimation } from 'react-native';
 import { COLORS, SPACING, BORDER_RADIUS } from '../styles/theme';
@@ -8,6 +9,7 @@ import { RELAY_URL, RELAY_HTTP_URL } from '../constants/config';
 import { saveSession, loadSession, clearSession, loadGameState, clearGameState, saveHostSecret, getHostSecret, removeHostSecret } from '../utils/sessionStorage';
 import { readJson, writeJson } from '../utils/kv';
 import { loadSoloSave, resumeSoloGame, SOLO_PLAYER_ID, SoloSave } from '../utils/soloSave';
+import { LambaBand } from '../components/ui/LambaBand';
 import { HowToPlay } from '../components/ui/HowToPlay';
 import { computeNetWorth } from '../engine/rules';
 import { formatCurrency } from '../utils/mathHelpers';
@@ -650,7 +652,7 @@ export const LobbyScreen = () => {
   // ── Win condition sub-selector (shared) ──
   const WinOptions = () => (
     <View style={styles.winBlock}>
-      <Text style={styles.sectionLabel}>CONDITION DE VICTOIRE</Text>
+      <Text style={styles.sectionLabel}>Condition de victoire</Text>
       <View style={styles.chipRow}>
         {(['last_standing', 'fortune_limit', 'chrono'] as const).map(t => (
           <TouchableOpacity
@@ -663,7 +665,12 @@ export const LobbyScreen = () => {
             )}
           >
             <Text style={[styles.chipText, winCondition.type === t && styles.chipTextActive]}>
-              {t === 'last_standing' ? '🏳 Dernier' : t === 'fortune_limit' ? '💰 Fortune' : '⏱ Chrono'}
+              <Icon
+                name={t === 'last_standing' ? 'crown' : t === 'fortune_limit' ? 'cash-multiple' : 'timer-outline'}
+                size={14}
+                color={winCondition.type === t ? COLORS.ink : COLORS.textSecondary}
+              />
+              {t === 'last_standing' ? ' Dernier' : t === 'fortune_limit' ? ' Fortune' : ' Chrono'}
             </Text>
           </TouchableOpacity>
         ))}
@@ -701,7 +708,7 @@ export const LobbyScreen = () => {
   const BotStepper = ({ min, max }: { min: number; max: number }) => (
     max > 0 ? (
       <View style={styles.botRow}>
-        <Text style={styles.sectionLabel}>BOTS</Text>
+        <Text style={styles.sectionLabel}>Bots</Text>
         <View style={styles.stepperInline}>
           <TouchableOpacity style={[styles.stepBtn, botCount <= min && styles.stepBtnDisabled]} onPress={() => setBotCount(Math.max(min, botCount - 1))} disabled={botCount <= min}>
             <Text style={styles.stepBtnText}>−</Text>
@@ -725,10 +732,10 @@ export const LobbyScreen = () => {
     return (
       <View style={waiting ? styles.playerSlotWaiting : styles.playerSlot}>
         {waiting
-          ? <Text style={styles.slotAvatar}>⋯</Text>
+          ? <Icon name="timer-sand" style={styles.slotAvatar} />
           : img
             ? <Image source={img} style={styles.slotAvatarImage} />
-            : <Text style={styles.slotAvatar}>{avatar || '🎮'}</Text>
+            : <Icon name="account" style={styles.slotAvatar} />
         }
         <View style={{ flex: 1 }}>
           <Text style={styles.slotName}>{waiting ? 'En attente…' : name || 'Joueur'}</Text>
@@ -736,7 +743,7 @@ export const LobbyScreen = () => {
         </View>
         {!waiting && isReady && (
           <View style={styles.slotReady}>
-            <Text style={styles.slotReadyText}>✓</Text>
+            <Icon name="check" style={styles.slotReadyText} />
           </View>
         )}
       </View>
@@ -767,8 +774,8 @@ export const LobbyScreen = () => {
     <SafeAreaView style={styles.container}>
       <HowToPlay visible={help !== 'none'} onClose={closeHelp} doneLabel={help === 'first' ? 'Jouer' : 'Compris'} />
       {mode !== 'select' && (
-        <TouchableOpacity style={styles.backBtn} onPress={handleBackPress} activeOpacity={0.7}>
-          <Text style={styles.backBtnText}>←</Text>
+        <TouchableOpacity style={styles.backBtn} accessibilityLabel="Retour" onPress={handleBackPress} activeOpacity={0.7}>
+          <Icon name="arrow-left" style={styles.backBtnText} />
         </TouchableOpacity>
       )}
 
@@ -776,13 +783,14 @@ export const LobbyScreen = () => {
       {mode === 'select' && (
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 
+          <LambaBand />
           {/* ── HEADER : Logo ── */}
           <View style={styles.logoBlock}>
             <LogoLemur width={120} height={120} />
             <Text style={styles.mainTitle}>MADAPOLY</Text>
             <Text style={styles.subTitle}>Ariary Luxe Edition</Text>
             <TouchableOpacity style={styles.helpBtn} onPress={() => setHelp('menu')} activeOpacity={0.7}>
-              <Text style={styles.helpBtnText}>❓ Comment jouer</Text>
+              <Text style={styles.helpBtnText}><Icon name="help-circle" size={15} color={COLORS.gold} /> Comment jouer</Text>
             </TouchableOpacity>
           </View>
 
@@ -797,13 +805,13 @@ export const LobbyScreen = () => {
                   <Text style={styles.resumeTitle}>Reprendre la partie solo</Text>
                   <Text style={styles.resumeMeta}>{describeSave(soloSave)}</Text>
                 </View>
-                <Text style={styles.resumeIcon}>▶</Text>
+                <Icon name="play" style={styles.resumeIcon} />
               </TouchableOpacity>
             )}
 
             {/* ── IDENTITÉ ── */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>VOTRE IDENTITÉ</Text>
+              <Text style={styles.sectionLabel}>Votre nom</Text>
               <View style={styles.inputContainer}>
                 <TextInput
                   style={styles.nameInput}
@@ -815,7 +823,7 @@ export const LobbyScreen = () => {
                 />
               </View>
               
-              <Text style={styles.sectionLabel}>PION</Text>
+              <Text style={styles.sectionLabel}>Votre pion</Text>
               <ScrollView 
                 horizontal 
                 showsHorizontalScrollIndicator={false}
@@ -837,25 +845,25 @@ export const LobbyScreen = () => {
 
             {/* ── MODES ── */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>MODE DE JEU</Text>
+              <Text style={styles.sectionLabel}>Mode de jeu</Text>
               <View style={styles.modeCards}>
 
                 {/* SOLO */}
                 <View style={styles.modeCard}>
                   <TouchableOpacity style={styles.modeCardHeader} onPress={() => toggleMode('solo')} activeOpacity={0.8}>
-                    <Text style={styles.modeIcon}>🏠</Text>
+                    <Icon name="home" style={styles.modeIcon} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.modeTitle}>Solo</Text>
                       <Text style={styles.modeDesc}>Contre les bots</Text>
                     </View>
-                    <Text style={styles.modeChevron}>{expandedMode === 'solo' ? '▲' : '▶'}</Text>
+                    <Icon name={expandedMode === 'solo' ? 'chevron-up' : 'chevron-right'} style={styles.modeChevron} />
                   </TouchableOpacity>
                   {expandedMode === 'solo' && (
                     <View style={styles.modeBody}>
                       <WinOptions />
                       <BotStepper min={1} max={7} />
                       <TouchableOpacity style={styles.launchBtn} onPress={handleStartSolo}>
-                        <Text style={styles.launchBtnText}>{soloSave ? 'NOUVELLE PARTIE' : 'LANCER'}</Text>
+                        <Text style={styles.launchBtnText}>{soloSave ? 'Nouvelle partie' : 'Jouer'}</Text>
                       </TouchableOpacity>
                       {soloSave && <Text style={styles.saveHint}>Remplace la partie sauvegardée</Text>}
                     </View>
@@ -866,17 +874,17 @@ export const LobbyScreen = () => {
                 {Platform.OS !== 'web' && (
                   <View style={styles.modeCard}>
                     <TouchableOpacity style={styles.modeCardHeader} onPress={() => toggleMode('lan')} activeOpacity={0.8}>
-                      <Text style={styles.modeIcon}>📶</Text>
+                      <Icon name="wifi" style={styles.modeIcon} />
                       <View style={{ flex: 1 }}>
                         <Text style={styles.modeTitle}>Local Wi-Fi</Text>
                         <Text style={styles.modeDesc}>Même réseau</Text>
                       </View>
-                      <Text style={styles.modeChevron}>{expandedMode === 'lan' ? '▲' : '▶'}</Text>
+                      <Icon name={expandedMode === 'lan' ? 'chevron-up' : 'chevron-right'} style={styles.modeChevron} />
                     </TouchableOpacity>
                     {expandedMode === 'lan' && (
                       <View style={styles.modeBody}>
                         <TouchableOpacity style={styles.launchBtn} onPress={handleHost}>
-                          <Text style={styles.launchBtnText}>HÉBERGER</Text>
+                          <Text style={styles.launchBtnText}>Héberger</Text>
                         </TouchableOpacity>
                         <View style={styles.separator} />
                         <TextInput
@@ -890,7 +898,7 @@ export const LobbyScreen = () => {
                           autoCorrect={false}
                         />
                         <TouchableOpacity style={[styles.launchBtn, styles.launchBtnSecondary]} onPress={handleJoin} disabled={isConnecting}>
-                          {isConnecting ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={styles.launchBtnText}>REJOINDRE</Text>}
+                          {isConnecting ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={[styles.launchBtnText, styles.launchBtnTextLight]}>Rejoindre</Text>}
                         </TouchableOpacity>
                       </View>
                     )}
@@ -900,12 +908,12 @@ export const LobbyScreen = () => {
                 {/* EN LIGNE */}
                 <View style={styles.modeCard}>
                   <TouchableOpacity style={styles.modeCardHeader} onPress={() => toggleMode('online')} activeOpacity={0.8}>
-                    <Text style={styles.modeIcon}>🌐</Text>
+                    <Icon name="earth" style={styles.modeIcon} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.modeTitle}>En Ligne</Text>
                       <Text style={styles.modeDesc}>Partout dans le monde</Text>
                     </View>
-                    <Text style={styles.modeChevron}>{expandedMode === 'online' ? '▲' : '▶'}</Text>
+                    <Icon name={expandedMode === 'online' ? 'chevron-up' : 'chevron-right'} style={styles.modeChevron} />
                   </TouchableOpacity>
                   {expandedMode === 'online' && (
                     <View style={styles.modeBody}>
@@ -920,7 +928,7 @@ export const LobbyScreen = () => {
                       />
                       <WinOptions />
                       <TouchableOpacity style={styles.launchBtn} onPress={handleOnlineHost} disabled={isConnecting}>
-                        {isConnecting ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={styles.launchBtnText}>CRÉER</Text>}
+                        {isConnecting ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={styles.launchBtnText}>Créer une partie</Text>}
                       </TouchableOpacity>
                       {isConnecting && <Text style={styles.hintText}>Connexion au serveur… (~30s la 1ère fois)</Text>}
                       <View style={styles.separator} />
@@ -934,7 +942,7 @@ export const LobbyScreen = () => {
                         autoCorrect={false}
                       />
                       <TouchableOpacity style={[styles.launchBtn, styles.launchBtnSecondary]} onPress={handleOnlineJoin} disabled={isConnecting}>
-                        {isConnecting ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={styles.launchBtnText}>REJOINDRE</Text>}
+                        {isConnecting ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={[styles.launchBtnText, styles.launchBtnTextLight]}>Rejoindre</Text>}
                       </TouchableOpacity>
                     </View>
                   )}
@@ -946,11 +954,11 @@ export const LobbyScreen = () => {
             {/* ── PARTIES EN COURS ── */}
             <View style={styles.section}>
               <View style={styles.liveHeader}>
-                <Text style={styles.sectionLabel}>PARTIES EN COURS</Text>
-                <TouchableOpacity onPress={fetchLiveRooms} disabled={isFetchingRooms} style={styles.refreshBtn}>
+                <Text style={styles.sectionLabel}>Parties en cours</Text>
+                <TouchableOpacity onPress={fetchLiveRooms} disabled={isFetchingRooms} style={styles.refreshBtn} accessibilityLabel="Actualiser">
                   {isFetchingRooms
                     ? <ActivityIndicator size="small" color={COLORS.primary} />
-                    : <Text style={styles.refreshBtnText}>↻</Text>}
+                    : <Icon name="refresh" style={styles.refreshBtnText} />}
                 </TouchableOpacity>
               </View>
               {liveRooms.length === 0 ? (
@@ -974,7 +982,7 @@ export const LobbyScreen = () => {
                   <View style={styles.liveRowActions}>
                     {savedSession?.roomCode === room.roomCode && (
                       <TouchableOpacity style={[styles.joinBtn, { backgroundColor: COLORS.madaGreen }]} disabled={isConnecting} onPress={() => savedSession!.localPlayerId === 'host' ? handleHostRejoin(savedSession!) : handleRejoin(savedSession!)}>
-                        <Text style={styles.joinBtnText}>▶ Reprendre</Text>
+                        <Text style={styles.joinBtnText}>Reprendre</Text>
                       </TouchableOpacity>
                     )}
                     {room.status === 'lobby' && savedSession?.roomCode !== room.roomCode && (
@@ -999,12 +1007,12 @@ export const LobbyScreen = () => {
                       </TouchableOpacity>
                     )}
                     <TouchableOpacity style={styles.watchBtn} onPress={() => handleWatch(room.roomCode)} disabled={isConnecting}>
-                      <Text style={styles.watchBtnText}>👁 Regarder</Text>
+                      <Text style={styles.watchBtnText}><Icon name="eye" size={14} /> Regarder</Text>
                     </TouchableOpacity>
                     <View style={{ flex: 1 }} />
                     {getHostSecret(room.roomCode) && (
-                      <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDeleteRoomFromList(room.roomCode)} disabled={isConnecting}>
-                        <Text style={styles.deleteBtnText}>✕</Text>
+                      <TouchableOpacity style={styles.deleteBtn} accessibilityLabel="Supprimer" onPress={() => handleDeleteRoomFromList(room.roomCode)} disabled={isConnecting}>
+                        <Icon name="close" style={styles.deleteBtnText} />
                       </TouchableOpacity>
                     )}
                   </View>
@@ -1029,7 +1037,7 @@ export const LobbyScreen = () => {
             <Text style={styles.ipText}>{hostIp || '…'}</Text>
             <Text style={styles.hintText}>Partagez cette IP avec vos amis</Text>
             <View style={styles.playerCardsList}>
-              <PlayerSlot avatar={localPlayerAvatar} name={localPlayerName} role="Hôte 👑" isReady={true} />
+              <PlayerSlot avatar={localPlayerAvatar} name={localPlayerName} role="Hôte" isReady={true} />
               {connectedClients.length === 0
                 ? <PlayerSlot waiting />
                 : connectedClients.map((c, i) => <PlayerSlot key={c.socketId} avatar={c.avatar} name={c.name || `Joueur ${i+2}`} role="Client" isReady={c.isReady} />)}
@@ -1058,7 +1066,7 @@ export const LobbyScreen = () => {
           </View>
           <View style={styles.content}>
             <Text style={[styles.pageTitle, { marginTop: 10 }]}>Connecté à {clientInputIp}</Text>
-            <PlayerSlot avatar={localPlayerAvatar} name={localPlayerName} role="Connecté ✓" isReady={isLocalReady} />
+            <PlayerSlot avatar={localPlayerAvatar} name={localPlayerName} role="Connecté" isReady={isLocalReady} />
             
             {!isLocalReady ? (
               <TouchableOpacity 
@@ -1093,13 +1101,13 @@ export const LobbyScreen = () => {
             <Text style={styles.sectionLabel}>CODE DE LA ROOM</Text>
             <Text style={styles.roomCode}>{roomCode}</Text>
             <TouchableOpacity style={styles.copyBtn} onPress={handleCopyRoomCode}>
-              <Text style={styles.copyBtnText}>{roomCodeCopied ? '✓ Copié !' : 'Copier'}</Text>
+              <Text style={styles.copyBtnText}>{roomCodeCopied ? 'Copié !' : 'Copier'}</Text>
             </TouchableOpacity>
             <Text style={styles.hintText}>Partagez ce code avec vos amis</Text>
 
             <Text style={[styles.sectionLabel, { marginTop: 20 }]}>JOUEURS</Text>
             <View style={styles.playerCardsList}>
-              <PlayerSlot avatar={localPlayerAvatar} name={localPlayerName} role="Hôte 👑" isReady={true} />
+              <PlayerSlot avatar={localPlayerAvatar} name={localPlayerName} role="Hôte" isReady={true} />
               {connectedClients.length === 0
                 ? <PlayerSlot waiting />
                 : connectedClients.map((c, i) => <PlayerSlot key={c.socketId} avatar={c.avatar} name={c.name || `Joueur ${i+2}`} role="En ligne" isReady={c.isReady} />)}
@@ -1117,14 +1125,14 @@ export const LobbyScreen = () => {
                       {img ? (
                         <Image source={img} style={styles.pendingAvatarImage} />
                       ) : (
-                        <Text style={styles.pendingAvatar}>{req.playerAvatar || '🎮'}</Text>
+                        <Icon name="account" style={styles.pendingAvatar} />
                       )}
                       <Text style={styles.pendingName}>{req.playerName}</Text>
-                      <TouchableOpacity style={styles.approveBtn} onPress={() => handleApprove(req.socketId)}>
-                        <Text style={styles.approveBtnText}>✓</Text>
+                      <TouchableOpacity style={styles.approveBtn} accessibilityLabel="Accepter" onPress={() => handleApprove(req.socketId)}>
+                        <Icon name="check" style={styles.approveBtnText} />
                       </TouchableOpacity>
-                      <TouchableOpacity style={styles.rejectBtn} onPress={() => handleReject(req.socketId)}>
-                        <Text style={styles.rejectBtnText}>✕</Text>
+                      <TouchableOpacity style={styles.rejectBtn} accessibilityLabel="Refuser" onPress={() => handleReject(req.socketId)}>
+                        <Icon name="close" style={styles.rejectBtnText} />
                       </TouchableOpacity>
                     </View>
                   );
@@ -1158,7 +1166,7 @@ export const LobbyScreen = () => {
           </View>
           <View style={styles.content}>
             <Text style={[styles.pageTitle, { marginTop: 10 }]}>ROOM : {clientInputRoomCode.toUpperCase()}</Text>
-            <PlayerSlot avatar={localPlayerAvatar} name={localPlayerName} role="Connecté ✓" isReady={isLocalReady} />
+            <PlayerSlot avatar={localPlayerAvatar} name={localPlayerName} role="Connecté" isReady={isLocalReady} />
             
             {!isLocalReady ? (
               <TouchableOpacity 
@@ -1185,7 +1193,7 @@ export const LobbyScreen = () => {
 };
 
 // ─────────────────────────────────────────
-// STYLES — Night theme, game-menu aesthetic
+// STYLES — couleurs dans styles/theme.ts
 // ─────────────────────────────────────────
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
@@ -1196,22 +1204,22 @@ const styles = StyleSheet.create({
 
   // ── Logo Header ──
   logoBlock: { alignItems: 'center', paddingTop: 40, paddingBottom: 20 },
-  mainTitle: { fontSize: 32, fontFamily: 'Inter_900Black', color: '#FFF', letterSpacing: 3, marginTop: 12 },
-  subTitle: { fontSize: 14, fontFamily: 'Inter_700Bold', color: COLORS.madaGreen, letterSpacing: 1, marginTop: 4, textTransform: 'uppercase' },
-  mainTitleSmall: { fontSize: 24, fontFamily: 'Inter_900Black', color: '#FFF', letterSpacing: 2, marginTop: 8 },
-  subTitleSmall: { fontSize: 11, fontFamily: 'Inter_700Bold', color: COLORS.madaGreen, letterSpacing: 1, marginTop: 2, textTransform: 'uppercase' },
+  mainTitle: { fontSize: 46, fontFamily: 'LilitaOne_400Regular', color: COLORS.white, letterSpacing: 2, marginTop: 6 },
+  subTitle: { fontSize: 14, fontFamily: 'Inter_600SemiBold', color: COLORS.gold, marginTop: 2 },
+  mainTitleSmall: { fontSize: 24, fontFamily: 'LilitaOne_400Regular', color: COLORS.white, letterSpacing: 2, marginTop: 8 },
+  subTitleSmall: { fontSize: 11, fontFamily: 'Inter_700Bold', color: COLORS.success, letterSpacing: 1, marginTop: 2, textTransform: 'uppercase' },
   titleRowSmall: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 20 },
-  titleMada: { fontSize: 42, fontFamily: 'Inter_900Black', color: COLORS.madaWhite, letterSpacing: 2 },
-  titlePoly: { fontSize: 42, fontFamily: 'Inter_900Black', color: COLORS.madaRed, letterSpacing: 2 },
+  titleMada: { fontSize: 42, fontFamily: 'LilitaOne_400Regular', color: COLORS.madaWhite, letterSpacing: 2 },
+  titlePoly: { fontSize: 42, fontFamily: 'LilitaOne_400Regular', color: COLORS.madaRed, letterSpacing: 2 },
 
   // ── Section ──
   section: { width: '100%', marginBottom: 16 },
-  sectionLabel: { fontSize: 10, fontFamily: 'Inter_700Bold', color: COLORS.textMuted, letterSpacing: 2, marginBottom: 8, textTransform: 'uppercase' },
+  sectionLabel: { fontSize: 12, fontFamily: 'Inter_700Bold', color: COLORS.textSecondary, marginBottom: 8 },
 
   // ── Identity ──
   inputContainer: { width: '100%', marginBottom: 16 },
   nameInput: {
-    width: '100%', backgroundColor: 'rgba(255,255,255,0.03)',
+    width: '100%', backgroundColor: COLORS.surface,
     borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14,
     fontFamily: 'Inter_700Bold', fontSize: 16, color: COLORS.text,
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
@@ -1219,32 +1227,31 @@ const styles = StyleSheet.create({
   tokenScrollContainer: { gap: 12, paddingBottom: 8 },
   tokenBtn: {
     width: 68, alignItems: 'center', paddingVertical: 10,
-    borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.03)',
+    borderRadius: 14, backgroundColor: COLORS.surface,
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
   },
   tokenBtnActive: { 
-    borderColor: COLORS.madaGreen, 
-    backgroundColor: 'rgba(0,122,61,0.15)',
-    shadowColor: COLORS.madaGreen, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 6, elevation: 4
+    borderColor: COLORS.gold,
+    backgroundColor: COLORS.surfaceAlt,
   },
   tokenImage: { width: 38, height: 38, resizeMode: 'contain' },
-  tokenLabel: { fontSize: 9, fontFamily: 'Inter_600SemiBold', color: COLORS.textMuted, marginTop: 6, textAlign: 'center' },
-  tokenLabelActive: { color: COLORS.madaGreen, fontFamily: 'Inter_900Black' },
+  tokenLabel: { fontSize: 10, fontFamily: 'Inter_600SemiBold', color: COLORS.textMuted, marginTop: 6, textAlign: 'center' },
+  tokenLabelActive: { color: COLORS.gold },
 
   // ── Mode Cards ──
   modeCards: { gap: 12 },
   modeCard: {
-    backgroundColor: 'rgba(255,255,255,0.02)',
+    backgroundColor: COLORS.surface,
     borderRadius: 18,
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
     overflow: 'hidden',
   },
   modeCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18 },
   modeBody: { paddingHorizontal: 18, paddingBottom: 18, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)' },
-  modeIcon: { fontSize: 28 },
-  modeTitle: { fontSize: 18, fontFamily: 'Inter_900Black', color: '#FFF' },
+  modeIcon: { fontSize: 28, color: COLORS.gold },
+  modeTitle: { fontSize: 18, fontFamily: 'LilitaOne_400Regular', color: COLORS.white },
   modeDesc: { fontSize: 12, fontFamily: 'Inter_400Regular', color: COLORS.textMuted, marginTop: 2 },
-  modeChevron: { fontSize: 12, color: COLORS.madaGreen, marginLeft: 6, fontFamily: 'Inter_900Black' },
+  modeChevron: { fontSize: 24, color: COLORS.textSecondary },
 
   // ── Win condition block ──
   winBlock: { marginTop: 12, marginBottom: 8 },
@@ -1253,27 +1260,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11, paddingVertical: 6, borderRadius: 20,
     backgroundColor: COLORS.surfaceAlt, borderWidth: 1, borderColor: COLORS.surfaceBorder,
   },
-  chipActive: { backgroundColor: 'rgba(0,122,61,0.2)', borderColor: COLORS.madaGreen },
-  chipText: { fontSize: 12, fontFamily: 'Inter_700Bold', color: COLORS.textSecondary },
-  chipTextActive: { color: COLORS.madaGreen },
+  chipActive: { backgroundColor: COLORS.gold, borderColor: COLORS.gold },
+  chipText: { fontSize: 13, fontFamily: 'Inter_700Bold', color: COLORS.textSecondary },
+  chipTextActive: { color: COLORS.ink },
 
   // ── Bot row ──
   botRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' },
   stepperInline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: COLORS.madaGreen, justifyContent: 'center', alignItems: 'center' },
   stepBtnDisabled: { backgroundColor: COLORS.surfaceBorder },
-  stepBtnText: { color: '#FFF', fontSize: 18, fontFamily: 'Inter_900Black' },
-  stepVal: { color: COLORS.text, fontSize: 20, fontFamily: 'Inter_900Black', minWidth: 26, textAlign: 'center' },
+  stepBtnText: { color: COLORS.white, fontSize: 18, fontFamily: 'LilitaOne_400Regular' },
+  stepVal: { color: COLORS.text, fontSize: 20, fontFamily: 'LilitaOne_400Regular', minWidth: 26, textAlign: 'center' },
   stepHint: { color: COLORS.textMuted, fontSize: 11, fontFamily: 'Inter_400Regular' },
 
   // ── Launch button ──
   launchBtn: {
     width: '100%', paddingVertical: 14, borderRadius: 14,
-    backgroundColor: COLORS.madaGreen, alignItems: 'center',
-    shadowColor: COLORS.madaGreen, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 10, elevation: 6,
+    backgroundColor: COLORS.gold, alignItems: 'center',
+    borderBottomWidth: 4, borderBottomColor: COLORS.goldDark,
   },
-  launchBtnSecondary: { backgroundColor: COLORS.madaRed, shadowColor: COLORS.madaRed },
-  launchBtnText: { color: '#FFF', fontFamily: 'Inter_900Black', fontSize: 14, letterSpacing: 2 },
+  launchBtnSecondary: { backgroundColor: COLORS.primary, borderBottomColor: COLORS.primaryDark },
+  launchBtnText: { color: COLORS.ink, fontFamily: 'LilitaOne_400Regular', fontSize: 18, letterSpacing: 1 },
+  launchBtnTextLight: { color: COLORS.white },
 
   separator: { height: 1, backgroundColor: COLORS.surfaceBorder, marginVertical: 14 },
   codeInput: {
@@ -1289,30 +1297,30 @@ const styles = StyleSheet.create({
   refreshBtn: { padding: 6 },
   refreshBtnText: { color: COLORS.primary, fontSize: 22, fontFamily: 'Inter_700Bold' },
   liveRow: {
-    backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: 16,
+    backgroundColor: COLORS.surface, borderRadius: 16,
     padding: 16, marginBottom: 12,
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
   },
   liveRowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
-  liveRoomName: { color: '#FFF', fontFamily: 'Inter_900Black', fontSize: 16, letterSpacing: 0.5 },
-  liveCode: { color: COLORS.madaGreen, fontFamily: 'Inter_700Bold', fontSize: 13, letterSpacing: 1 },
+  liveRoomName: { color: COLORS.white, fontFamily: 'LilitaOne_400Regular', fontSize: 16, letterSpacing: 0.5 },
+  liveCode: { color: COLORS.success, fontFamily: 'Inter_700Bold', fontSize: 13, letterSpacing: 1 },
   liveMeta: { color: COLORS.textMuted, fontFamily: 'Inter_600SemiBold', fontSize: 12 },
   badge: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, alignSelf: 'flex-start' },
   badgeLobby: { backgroundColor: 'rgba(34,197,94,0.15)', borderWidth: 1, borderColor: 'rgba(34,197,94,0.3)' },
   badgePlaying: { backgroundColor: 'rgba(239,68,68,0.15)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)' },
-  badgeText: { color: '#FFF', fontFamily: 'Inter_700Bold', fontSize: 10, textTransform: 'uppercase' },
+  badgeText: { color: COLORS.white, fontFamily: 'Inter_700Bold', fontSize: 10, textTransform: 'uppercase' },
   
   liveRowActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   joinBtn: { backgroundColor: COLORS.madaGreen, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10, shadowColor: COLORS.madaGreen, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 4, elevation: 3 },
-  joinBtnText: { color: '#FFF', fontFamily: 'Inter_900Black', fontSize: 13, letterSpacing: 1 },
+  joinBtnText: { color: COLORS.white, fontFamily: 'LilitaOne_400Regular', fontSize: 13, letterSpacing: 1 },
   watchBtn: { backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
   watchBtnText: { color: COLORS.textSecondary, fontFamily: 'Inter_700Bold', fontSize: 13 },
   deleteBtn: { backgroundColor: 'rgba(239,68,68,0.1)', borderRadius: 10, width: 36, height: 36, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)' },
-  deleteBtnText: { color: COLORS.danger, fontFamily: 'Inter_900Black', fontSize: 14 },
+  deleteBtnText: { color: COLORS.danger, fontFamily: 'LilitaOne_400Regular', fontSize: 14 },
 
   // ── Inner game pages (host/client/waiting) ──
-  pageTitle: { fontSize: 22, fontFamily: 'Inter_900Black', color: COLORS.text, marginBottom: 20 },
-  ipText: { fontSize: 36, fontFamily: 'Inter_900Black', color: COLORS.gold, letterSpacing: 2, marginVertical: 8 },
+  pageTitle: { fontSize: 22, fontFamily: 'LilitaOne_400Regular', color: COLORS.text, marginBottom: 20 },
+  ipText: { fontSize: 36, fontFamily: 'LilitaOne_400Regular', color: COLORS.gold, letterSpacing: 2, marginVertical: 8 },
   playerCardsList: { width: '100%', gap: 8, marginBottom: 16 },
   playerSlot: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
@@ -1329,11 +1337,11 @@ const styles = StyleSheet.create({
   slotName: { color: COLORS.text, fontFamily: 'Inter_700Bold', fontSize: 15 },
   slotRole: { color: COLORS.textMuted, fontFamily: 'Inter_400Regular', fontSize: 12, marginTop: 1 },
   slotReady: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(34,197,94,0.15)', borderWidth: 1, borderColor: COLORS.success, justifyContent: 'center', alignItems: 'center' },
-  slotReadyText: { color: COLORS.success, fontSize: 13, fontFamily: 'Inter_900Black' },
+  slotReadyText: { color: COLORS.success, fontSize: 13, fontFamily: 'LilitaOne_400Regular' },
 
   // ── Room code display ──
   roomNameBadge: { color: COLORS.primary, fontFamily: 'Inter_700Bold', fontSize: 16, marginBottom: 6 },
-  roomCode: { fontSize: 38, fontFamily: 'Inter_900Black', color: COLORS.gold, letterSpacing: 5, marginBottom: 12 },
+  roomCode: { fontSize: 38, fontFamily: 'LilitaOne_400Regular', color: COLORS.gold, letterSpacing: 5, marginBottom: 12 },
   copyBtn: { backgroundColor: COLORS.surfaceAlt, paddingVertical: 8, paddingHorizontal: 20, borderRadius: 10, marginBottom: 6, borderWidth: 1, borderColor: COLORS.gold },
   copyBtnText: { color: COLORS.gold, fontFamily: 'Inter_700Bold', fontSize: 13 },
 
@@ -1345,15 +1353,15 @@ const styles = StyleSheet.create({
   pendingAvatarImage: { width: 28, height: 28, resizeMode: 'contain', marginRight: 8 },
   pendingName: { flex: 1, color: COLORS.text, fontFamily: 'Inter_400Regular', fontSize: 14 },
   approveBtn: { backgroundColor: COLORS.success, borderRadius: 8, width: 34, height: 34, alignItems: 'center', justifyContent: 'center', marginRight: 6 },
-  approveBtnText: { color: '#FFF', fontFamily: 'Inter_700Bold', fontSize: 16 },
+  approveBtnText: { color: COLORS.white, fontFamily: 'Inter_700Bold', fontSize: 16 },
   rejectBtn: { backgroundColor: COLORS.danger, borderRadius: 8, width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
-  rejectBtnText: { color: '#FFF', fontFamily: 'Inter_700Bold', fontSize: 16 },
+  rejectBtnText: { color: COLORS.white, fontFamily: 'Inter_700Bold', fontSize: 16 },
 
   // ── Misc ──
   waitText: { color: COLORS.textSecondary, fontFamily: 'Inter_400Regular', fontSize: 15, textAlign: 'center', marginBottom: 8 },
-  saveHint: { color: '#A9A9C8', fontFamily: 'Inter_400Regular', fontSize: 12, textAlign: 'center', marginTop: 8 },
+  saveHint: { color: '#DDBFA1', fontFamily: 'Inter_400Regular', fontSize: 12, textAlign: 'center', marginTop: 8 },
   helpBtn: { minHeight: 44, paddingHorizontal: 16, marginTop: 4, justifyContent: 'center' },
-  helpBtnText: { color: '#D8D8E6', fontFamily: 'Inter_600SemiBold', fontSize: 14 },
+  helpBtnText: { color: '#DDBFA1', fontFamily: 'Inter_600SemiBold', fontSize: 14 },
   resumeCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1362,7 +1370,7 @@ const styles = StyleSheet.create({
     borderRadius: BORDER_RADIUS.lg,
     backgroundColor: COLORS.primary,
   },
-  resumeTitle: { color: COLORS.white, fontFamily: 'Inter_900Black', fontSize: 16 },
+  resumeTitle: { color: COLORS.white, fontFamily: 'LilitaOne_400Regular', fontSize: 16 },
   resumeMeta: { color: 'rgba(255,255,255,0.85)', fontFamily: 'Inter_400Regular', fontSize: 13, marginTop: 4 },
   resumeIcon: { color: COLORS.white, fontSize: 20, marginLeft: 12 },
   hintText: { color: COLORS.textMuted, fontFamily: 'Inter_400Regular', fontSize: 12, textAlign: 'center', marginBottom: 8 },
@@ -1382,7 +1390,7 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   backBtnText: {
-    color: '#FFF',
+    color: COLORS.white,
     fontSize: 22,
     fontFamily: 'Inter_700Bold',
     marginTop: Platform.OS === 'ios' ? -2 : 0,
@@ -1399,7 +1407,7 @@ const styles = StyleSheet.create({
   },
   deleteRoomBtnText: {
     color: COLORS.danger,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 13,
     letterSpacing: 1.5,
   },
@@ -1409,8 +1417,8 @@ const styles = StyleSheet.create({
   stepperButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.primary, justifyContent: 'center', alignItems: 'center' },
   stepperButtonDisabled: { opacity: 0.3 },
   stepperButtonActive: { borderColor: COLORS.primary },
-  stepperButtonText: { color: '#FFF', fontSize: 22, fontFamily: 'Inter_900Black' },
-  stepperValue: { color: COLORS.text, fontSize: 32, fontFamily: 'Inter_900Black', minWidth: 40, textAlign: 'center' },
+  stepperButtonText: { color: COLORS.white, fontSize: 22, fontFamily: 'LilitaOne_400Regular' },
+  stepperValue: { color: COLORS.text, fontSize: 32, fontFamily: 'LilitaOne_400Regular', minWidth: 40, textAlign: 'center' },
   stepperInfo: { color: COLORS.textMuted, fontFamily: 'Inter_400Regular', fontSize: 13, marginBottom: 16 },
   stepperLabel: { color: COLORS.text, fontFamily: 'Inter_700Bold', fontSize: 14, marginBottom: 8 },
   winConditionRow: { flexDirection: 'row', gap: 8, marginBottom: 8, width: '100%' },
@@ -1429,15 +1437,15 @@ const styles = StyleSheet.create({
   linkText: { color: COLORS.textMuted, fontFamily: 'Inter_400Regular', fontSize: 15, textDecorationLine: 'underline' },
   button: { backgroundColor: COLORS.primary, paddingVertical: 14, paddingHorizontal: 24, borderRadius: 14, width: '100%', alignItems: 'center', marginVertical: 8 },
   buttonSecondary: { backgroundColor: COLORS.primaryDark },
-  buttonText: { color: '#FFF', fontFamily: 'Inter_700Bold', fontSize: 16 },
+  buttonText: { color: COLORS.white, fontFamily: 'Inter_700Bold', fontSize: 16 },
   buttonOnline: { backgroundColor: COLORS.primary },
   buttonOnlineSecondary: { backgroundColor: COLORS.primaryDark },
   input: { backgroundColor: COLORS.surface, width: '100%', padding: 14, borderRadius: 12, fontSize: 16, fontFamily: 'Inter_400Regular', marginBottom: 10, textAlign: 'center', color: COLORS.text, borderWidth: 1, borderColor: COLORS.surfaceBorder },
   sectionTitle: { fontSize: 14, fontFamily: 'Inter_700Bold', color: COLORS.textSecondary, marginBottom: 10, alignSelf: 'flex-start' },
   centeredContent: { flex: 1, justifyContent: 'center', alignItems: 'center', width: '100%' },
-  title: { fontSize: 38, fontFamily: 'Inter_900Black', color: COLORS.madaRed, marginBottom: 24 },
+  title: { fontSize: 38, fontFamily: 'LilitaOne_400Regular', color: COLORS.madaRed, marginBottom: 24 },
   roomNameDisplay: { color: COLORS.primary, fontFamily: 'Inter_700Bold', fontSize: 16, marginBottom: 6 },
-  roomCodeText: { fontSize: 38, fontFamily: 'Inter_900Black', color: COLORS.gold, letterSpacing: 4, marginVertical: 12 },
+  roomCodeText: { fontSize: 38, fontFamily: 'LilitaOne_400Regular', color: COLORS.gold, letterSpacing: 4, marginVertical: 12 },
   copyButton: { backgroundColor: COLORS.surfaceAlt, paddingVertical: 8, paddingHorizontal: 20, borderRadius: 10, marginBottom: 8, borderWidth: 1, borderColor: COLORS.gold },
   copyButtonText: { color: COLORS.gold, fontFamily: 'Inter_700Bold', fontSize: 13 },
   liveRoomsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', marginBottom: 4 },
@@ -1451,15 +1459,15 @@ const styles = StyleSheet.create({
   statusBadgePlaying: { backgroundColor: 'rgba(239,68,68,0.2)' },
   statusBadgeText: { color: COLORS.text, fontFamily: 'Inter_400Regular', fontSize: 11 },
   joinLiveButton: { backgroundColor: COLORS.success, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
-  joinLiveButtonText: { color: '#FFF', fontFamily: 'Inter_700Bold', fontSize: 12 },
+  joinLiveButtonText: { color: COLORS.white, fontFamily: 'Inter_700Bold', fontSize: 12 },
   watchButton: { backgroundColor: COLORS.surfaceAlt, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: COLORS.surfaceBorder },
   watchButtonText: { color: COLORS.textSecondary, fontFamily: 'Inter_700Bold', fontSize: 12 },
   pendingSection: { width: '100%', backgroundColor: 'rgba(245,200,66,0.08)', borderRadius: 12, padding: 12, marginTop: 16, borderWidth: 1, borderColor: 'rgba(245,200,66,0.25)' },
   pendingSectionTitle: { color: COLORS.gold, fontFamily: 'Inter_700Bold', fontSize: 13, marginBottom: 8 },
   approveButton: { backgroundColor: COLORS.success, borderRadius: 8, width: 34, height: 34, alignItems: 'center', justifyContent: 'center', marginRight: 6 },
-  approveButtonText: { color: '#FFF', fontFamily: 'Inter_700Bold', fontSize: 16 },
+  approveButtonText: { color: COLORS.white, fontFamily: 'Inter_700Bold', fontSize: 16 },
   rejectButton: { backgroundColor: COLORS.danger, borderRadius: 8, width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
-  rejectButtonText: { color: '#FFF', fontFamily: 'Inter_700Bold', fontSize: 16 },
+  rejectButtonText: { color: COLORS.white, fontFamily: 'Inter_700Bold', fontSize: 16 },
   connectingHint: { color: COLORS.textMuted, fontFamily: 'Inter_400Regular', fontSize: 12, marginTop: 6, textAlign: 'center' },
   waitingSlot: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.backgroundAlt, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: COLORS.surfaceBorder, borderStyle: 'dashed' },
   waitingSlotText: { color: COLORS.textMuted, fontFamily: 'Inter_400Regular', fontSize: 14 },
@@ -1469,5 +1477,5 @@ const styles = StyleSheet.create({
   playerCardName: { color: COLORS.text, fontFamily: 'Inter_700Bold', fontSize: 15 },
   playerCardRole: { color: COLORS.textMuted, fontFamily: 'Inter_400Regular', fontSize: 12, marginTop: 1 },
   playerCardReady: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(34,197,94,0.15)', borderWidth: 1, borderColor: COLORS.success, justifyContent: 'center', alignItems: 'center' },
-  playerCardReadyText: { color: COLORS.success, fontSize: 13, fontFamily: 'Inter_900Black' },
+  playerCardReadyText: { color: COLORS.success, fontSize: 13, fontFamily: 'LilitaOne_400Regular' },
 });

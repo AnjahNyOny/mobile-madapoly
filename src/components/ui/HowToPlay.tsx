@@ -1,26 +1,27 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, Text, Modal, TouchableOpacity } from 'react-native';
+import { Icon } from './Icon';
 import { COLORS, BORDER_RADIUS } from '../../styles/theme';
 
 const PAGES = [
   {
-    icon: '🎲', title: 'Lancez et avancez',
+    icon: 'dice-multiple', title: 'Lancez et avancez',
     text: 'Votre pion avance du total des dés. Un double vous fait rejouer, mais trois doubles de suite mènent en prison. Chaque passage par Départ rapporte 200 AR.',
   },
   {
-    icon: '🏠', title: 'Achetez des lieux',
+    icon: 'home', title: 'Achetez des lieux',
     text: "Sur un lieu libre, vous pouvez l'acheter. Les autres joueurs vous paient ensuite un loyer quand ils s'y arrêtent.",
   },
   {
-    icon: '🏗️', title: 'Complétez une couleur',
+    icon: 'crane', title: 'Complétez une couleur',
     text: 'Avec tous les lieux d\'une même couleur, le bouton « Construire » apparaît. Les maisons multiplient les loyers : c\'est ainsi que l\'on gagne.',
   },
   {
-    icon: '🤝', title: 'Négociez',
+    icon: 'handshake', title: 'Négociez',
     text: "Il vous manque un lieu ? Proposez un échange de terrains ou d'argent. Les bots négocient aussi.",
   },
   {
-    icon: '👑', title: 'Restez en jeu',
+    icon: 'crown', title: 'Restez en jeu',
     text: "À court d'argent, vendez des maisons ou hypothéquez un lieu dans « Mes biens ». Si cela ne suffit pas, c'est la faillite.",
   },
 ];
@@ -46,7 +47,7 @@ export const HowToPlay = ({ visible, onClose, doneLabel = 'Compris' }: HowToPlay
     <Modal visible transparent animationType="fade" onRequestClose={close}>
       <View style={styles.overlay}>
         <View style={styles.card}>
-          <Text style={styles.icon}>{icon}</Text>
+          <Icon name={icon} size={64} color={COLORS.gold} style={styles.icon} />
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.text}>{text}</Text>
           <View style={styles.dots}>
@@ -79,14 +80,14 @@ const styles = StyleSheet.create({
     borderColor: COLORS.surfaceBorder,
     backgroundColor: COLORS.surface,
   },
-  icon: { fontSize: 52, marginBottom: 12 },
-  title: { color: COLORS.white, fontSize: 22, fontFamily: 'Inter_900Black', textAlign: 'center' },
-  text: { flex: 1, color: '#D8D8E6', fontSize: 16, lineHeight: 24, fontFamily: 'Inter_400Regular', textAlign: 'center', marginTop: 12 },
+  icon: { marginBottom: 12 },
+  title: { color: COLORS.white, fontSize: 22, fontFamily: 'LilitaOne_400Regular', textAlign: 'center' },
+  text: { flex: 1, color: '#DDBFA1', fontSize: 16, lineHeight: 24, fontFamily: 'Inter_400Regular', textAlign: 'center', marginTop: 12 },
   dots: { flexDirection: 'row', gap: 8, marginVertical: 18 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.surfaceBorder },
   dotActive: { width: 22, backgroundColor: COLORS.gold },
   next: { width: '100%', minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.primary },
   nextText: { color: COLORS.white, fontSize: 16, fontFamily: 'Inter_700Bold' },
   skip: { minHeight: 44, paddingHorizontal: 20, marginTop: 4, alignItems: 'center', justifyContent: 'center' },
-  skipText: { color: '#C9C9DA', fontSize: 14, fontFamily: 'Inter_600SemiBold' },
+  skipText: { color: '#DDBFA1', fontSize: 14, fontFamily: 'Inter_600SemiBold' },
 });

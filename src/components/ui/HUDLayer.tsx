@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, SafeAreaView, Platform, StatusBar, ScrollView, Image } from 'react-native';
-import { useGameStore } from '../../store/useGameStore';
-import { COLORS, SPACING, BORDER_RADIUS } from '../../styles/theme';
+import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Image } from 'react-native';
+import { TURN_TIMEOUT_MS, useGameStore } from '../../store/useGameStore';
+import { COLORS, FONTS } from '../../styles/theme';
+import { useGameLayout } from '../../hooks/useGameLayout';
+import { Icon } from './Icon';
+import { LambaBand } from './LambaBand';
 import { PlayerCard } from './PlayerCard';
 import { DiceDisplay } from './DiceDisplay';
 import { PropertyModal } from './PropertyModal';
@@ -19,61 +22,37 @@ import { TradeModal } from './TradeModal';
 import { NetworkManager } from '../../network/NetworkManager';
 import { buildableIds, computeNetWorth } from '../../engine/rules';
 import { formatCurrency } from '../../utils/mathHelpers';
-import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withSequence, withTiming, Easing, interpolateColor } from 'react-native-reanimated';
 
-const AnimatedHalo = () => {
-  const colorProgress = useSharedValue(0);
+/** En dessous de cette largeur, les cartes des joueurs défilent sur mobile. */
+const MIN_CARD_WIDTH = 85;
+const SCROLL_CARD_WIDTH = 92;
 
-  useEffect(() => {
-    colorProgress.value = withRepeat(
-      withTiming(3, { duration: 6000, easing: Easing.linear }),
-      -1,
-      false
-    );
-  }, []);
-
-  const mistStyle = useAnimatedStyle(() => {
-    const color = interpolateColor(
-      colorProgress.value,
-      [0, 1, 2, 3],
-      ['#D0021B', '#007A3D', '#FFFFFF', '#D0021B']
-    );
-    return {
-      shadowColor: color,
-    };
-  });
-
-  return (
-    <Animated.View style={[styles.logoMist, mistStyle]} />
-  );
-};
-
-/** Bouton de la barre du bas : l'icône et son libellé sont cliquables. */
-const BarButton = ({ icon, label, onPress, ready }: {
-  icon: string; label: string; onPress: () => void; ready?: boolean;
+/** Bouton d'action : l'icône et son libellé sont cliquables. */
+const BarButton = ({ icon, label, onPress, ready, large }: {
+  icon: string; label: string; onPress: () => void; ready?: boolean; large?: boolean;
 }) => (
-  <TouchableOpacity style={styles.sideControl} onPress={onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={label}>
-    <View style={[styles.actionCircleBtn, ready && styles.actionCircleBtnReady]}>
-      <Text style={styles.actionCircleIcon}>{icon}</Text>
-    </View>
-    <Text style={[styles.actionCircleLabel, ready && styles.actionCircleLabelReady]}>{label}</Text>
+  <TouchableOpacity
+    style={[styles.barButton, large ? styles.barButtonLarge : styles.barButtonFill, large && ready && styles.barButtonReady]}
+    onPress={onPress}
+    activeOpacity={0.7}
+    accessibilityRole="button"
+    accessibilityLabel={label}
+  >
+    <Icon name={icon} size={26} color={ready ? COLORS.gold : COLORS.white} />
+    <Text style={[styles.barLabel, ready && styles.barLabelReady]} numberOfLines={1}>{label}</Text>
   </TouchableOpacity>
 );
 
 /**
- * HUDLayer is an absolute overlay on top of the entire GameScreen.
- * It uses pointerEvents='box-none' so that touch events pass through
- * to the board underneath, except on interactive HUD elements.
- *
- * Layout:
- *   TOP    → Player cards row + Event toast
- *   CENTER → (transparent — board visible through)
- *   BOTTOM → Dice display + Roll button / Phase indicator
- *   MODAL  → PropertyModal (when WAITING_FOR_DECISION for human)
+ * HUDLayer — interface posée sur le plateau (laisse passer le toucher ailleurs).
+ *   Mobile : joueurs en haut, dés puis actions en bas.
+ *   Ordinateur : joueurs à gauche, dés et actions à droite, plateau entier au centre.
  */
-export const HUDLayer = () => {
+export const HUDLayer = ({ isOverview, onToggleOverview }: { isOverview: boolean; onToggleOverview: () => void }) => {
+  const { isWide, width, hud, topInset, bottomInset } = useGameLayout();
   const players = useGameStore((s) => s.players);
   const currentPlayerIndex = useGameStore((s) => s.currentPlayerIndex);
+  const turnCount = useGameStore((s) => s.turnCount);
   const turnPhase = useGameStore((s) => s.turnPhase);
   const rollDice = useGameStore((s) => s.rollDice);
   const localPlayerId = useGameStore(s => s.localPlayerId);
@@ -119,10 +98,7 @@ export const HUDLayer = () => {
     : currentPlayer?.id === localPlayerId;
   const canRoll = turnPhase === 'WAITING_FOR_DICE' && isLocalPlayerTurn;
   const isGameOver = turnPhase === 'GAME_OVER';
-  const isBotDecision = turnPhase === 'WAITING_FOR_DECISION' && currentPlayer?.isBot;
-  const isJailDecision = turnPhase === 'IN_JAIL_DECISION';
-  const isLocalJailDecision = isJailDecision && isLocalPlayerTurn;
-  const isBotJailDecision = isJailDecision && currentPlayer?.isBot;
+  const isMobileScroll = (width - 16) / players.length - 6 < MIN_CARD_WIDTH;
 
   // Classement final par fortune (argent + biens)
   const winner = isGameOver ? players.find(p => p.id === winnerId) : null;
@@ -136,206 +112,200 @@ export const HUDLayer = () => {
 
   // Garde la carte du joueur actif visible quand la liste dépasse l'écran
   useEffect(() => {
-    playersScrollRef.current?.scrollTo({ x: Math.max(0, currentPlayerIndex * 146 - 100), animated: true });
+    playersScrollRef.current?.scrollTo({ x: Math.max(0, currentPlayerIndex * (SCROLL_CARD_WIDTH + 6) - 100), animated: true });
   }, [currentPlayerIndex]);
+
+  const status = !currentPlayer || isGameOver ? null
+    : isLocalPlayerTurn ? { icon: 'account', text: 'À vous de jouer' }
+    : turnPhase === 'IN_DEBT' ? { icon: 'cash-minus', text: `${currentPlayer.name} cherche de l'argent` }
+    : turnPhase === 'IN_JAIL_DECISION' ? { icon: 'handcuffs', text: `${currentPlayer.name} est en prison` }
+    : { icon: currentPlayer.isBot ? 'robot' : 'timer-sand', text: `${currentPlayer.name} joue` };
+
+  const roomCode = NetworkManager.getRoomCode();
+  const cards = players.map((player, index) => {
+    const card = (
+      <PlayerCard
+        key={player.id}
+        player={player}
+        index={index}
+        isActive={index === currentPlayerIndex}
+        large={isWide}
+        timeLeft={index === currentPlayerIndex && turnTimeRemaining !== null && !player.isBot
+          ? Math.min(1, turnTimeRemaining / TURN_TIMEOUT_MS) : null}
+      />
+    );
+    return !isWide && isMobileScroll
+      ? <View key={player.id} style={{ width: SCROLL_CARD_WIDTH }}>{card}</View>
+      : card;
+  });
+
+  const matchInfo = (
+    <View style={[styles.matchInfo, isWide ? styles.matchInfoWide : styles.matchInfoFill]}>
+      <Text style={styles.turnText}>Tour {turnCount}</Text>
+      {roomCode ? <Text style={styles.roomText} selectable>{roomCode}</Text> : null}
+      {chronoDisplay && (
+        <View style={[styles.chrono, chronoDisplay <= '00:30' && styles.chronoUrgent]}>
+          <Icon name="timer-outline" size={14} color={COLORS.ink} />
+          <Text style={styles.chronoText}>{chronoDisplay}</Text>
+        </View>
+      )}
+    </View>
+  );
+
+  const mainAction = canRoll && !isGameOver ? (
+    <TouchableOpacity
+      style={[styles.rollButton, isWide && styles.rollButtonLarge]}
+      onPress={() => rollDice(true)}
+      activeOpacity={0.8}
+      accessibilityRole="button"
+    >
+      <Text style={[styles.rollText, isWide && styles.rollTextLarge]}>Lancer</Text>
+    </TouchableOpacity>
+  ) : status && (
+    <View style={styles.status}>
+      {isWide && <Icon name={status.icon} size={20} color={COLORS.gold} />}
+      <Text style={styles.statusText} numberOfLines={2}>{status.text}</Text>
+    </View>
+  );
+
+  const actions = {
+    log: <BarButton large={isWide} icon="script-text" label="Journal" onPress={() => setIsGameLogOpen(true)} />,
+    assets: (
+      <BarButton
+        large={isWide}
+        icon={canBuildNow ? 'crane' : 'home-group'}
+        label={canBuildNow ? 'Construire' : 'Biens'}
+        ready={canBuildNow}
+        onPress={() => localPlayerId && openProperties(localPlayerId)}
+      />
+    ),
+    trade: <BarButton large={isWide} icon="handshake" label="Échange" onPress={() => setIsTradeModalOpen(true)} />,
+    camera: (
+      <BarButton
+        large={isWide}
+        icon={isOverview ? 'magnify-plus' : 'map'}
+        label={isOverview ? 'Suivre' : 'Plateau'}
+        onPress={onToggleOverview}
+      />
+    ),
+  };
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
-      
-      {/* ─── TOP BAR (Stretches to absolute top) ─── */}
-      <View style={styles.topBar} pointerEvents="box-none">
-        <View style={styles.topHeader}>
-          {/* Left: Logo + Title */}
-          <View style={styles.topLeft}>
-            <View style={styles.logoWrapper}>
-              <AnimatedHalo />
-              <Image source={require('../../../assets/images/logo-lemur.webp')} style={styles.logoImageOnly} resizeMode="contain" />
-            </View>
-          </View>
-
-          {/* Right: Room/Mode & Settings */}
-          <View style={styles.topRightGroup}>
-            <View style={styles.topSubInfo}>
-              <View style={styles.subInfoCol}>
-                <Text style={styles.subInfoLabel}>ROOM</Text>
-                <Text style={styles.subInfoValue}>
-                  {NetworkManager.getRoomCode() ? `#${NetworkManager.getRoomCode()}` : '#Locale'}
-                </Text>
-              </View>
-              
-              <View style={styles.subInfoDivider} />
-              
-              <View style={styles.subInfoCol}>
-                <Text style={styles.subInfoLabel}>MODE</Text>
-                <Text style={[styles.subInfoValue, { color: networkRole === 'local' ? COLORS.gold : COLORS.success }]}>
-                  {networkRole === 'local' ? 'Solo' : 'En ligne'}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.topActions}>
-              {chronoDisplay && (
-                <View style={[styles.chronoBadge, chronoDisplay <= '00:30' && styles.chronoBadgeUrgent]}>
-                  <Text style={[styles.chronoText, chronoDisplay <= '00:30' && styles.chronoTextUrgent]}>⏱ {chronoDisplay}</Text>
-                </View>
-              )}
+      {isWide ? (
+        <>
+          <View style={[styles.side, styles.sideLeft, { width: hud.left }]}>
+            <View style={styles.brand}>
+              <Image source={require('../../../assets/images/logo-lemur.webp')} style={styles.logo} resizeMode="contain" />
+              <Text style={styles.brandText}>Madapoly</Text>
               <SettingsButton />
             </View>
+            <LambaBand />
+            {matchInfo}
+            <ScrollView contentContainerStyle={styles.sideCards} showsVerticalScrollIndicator={false}>{cards}</ScrollView>
           </View>
-        </View>
+          <View style={[styles.side, styles.sideRight, { width: hud.right }]}>
+            <View style={styles.diceTray}><DiceDisplay size={86} totalAbove /></View>
+            <LambaBand />
+            <View style={styles.sideMain}>{mainAction}</View>
+            <View style={styles.sideGrid}>{actions.assets}{actions.trade}{actions.log}{actions.camera}</View>
+          </View>
+        </>
+      ) : (
+        <>
+          <View style={[styles.topBar, { paddingTop: topInset }]}>
+            <View style={styles.topRow}>
+              <Image source={require('../../../assets/images/logo-lemur.webp')} style={styles.logo} resizeMode="contain" />
+              {matchInfo}
+              <SettingsButton />
+            </View>
+            {isMobileScroll ? (
+              <ScrollView
+                ref={playersScrollRef}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.cardsScroll}
+                contentContainerStyle={styles.cardsRow}
+              >
+                {cards}
+              </ScrollView>
+            ) : <View style={styles.cardsRow}>{cards}</View>}
+            <LambaBand />
+          </View>
+          <View style={styles.bottomBar}>
+            <LambaBand />
+            <View style={[styles.controls, { paddingBottom: bottomInset }]}>
+              {actions.log}
+              {actions.assets}
+              <View style={styles.mainSlot}>{mainAction}</View>
+              {actions.trade}
+              {actions.camera}
+            </View>
+          </View>
+        </>
+      )}
+
+      {/* ─── Zone du plateau ─── */}
+      <View
+        style={[styles.boardArea, { left: hud.left, right: hud.right, top: isWide ? 0 : topInset + 116, bottom: isWide ? 16 : bottomInset + 82 }]}
+        pointerEvents="box-none"
+      >
+        <EventToast top={isWide ? '24%' : 14} />
+        <View style={styles.spacer} pointerEvents="none" />
+        {turnPhase === 'IN_JAIL_DECISION' && isLocalPlayerTurn && <JailPanel />}
+        {turnPhase === 'IN_DEBT' && isLocalPlayerTurn && <DebtPanel />}
+        {!isWide && !isGameOver && <View pointerEvents="none"><DiceDisplay size={66} /></View>}
       </View>
 
-      {/* ─── CENTER AREA (Transparent) ─── */}
-      <View style={styles.centerArea} pointerEvents="box-none">
-        
-        <EventToast />
-
-        <View style={styles.centerSpacer} pointerEvents="box-none">
-          {/* ── GAME OVER BANNER ── */}
-          {isGameOver && winner && (
-            <View style={styles.gameOverBanner} pointerEvents="auto">
-              <Text style={styles.gameOverCrown}>👑</Text>
-              <Text style={styles.gameOverTitle}>{didIWin ? 'VICTOIRE !' : 'PARTIE FINIE'}</Text>
-              <Text style={styles.gameOverName}>{didIWin ? 'Bravo !' : `${winner.name} l'emporte`}</Text>
-              <View style={styles.ranking}>
-                {ranking.map((p, i) => (
-                  <View key={p.id} style={styles.rankingRow}>
-                    <Text style={[styles.rankingText, p.id === localPlayerId && styles.rankingMe]} numberOfLines={1}>
-                      {i + 1}. {p.name}
-                    </Text>
-                    <Text style={[styles.rankingText, p.id === localPlayerId && styles.rankingMe]}>
-                      {p.isBankrupt ? 'Faillite' : formatCurrency(computeNetWorth(p, board))}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-
-              <View style={styles.gameOverActions}>
-                {isHostOrLocal && (
-                  <TouchableOpacity 
-                    style={styles.gameOverBtn}
-                    activeOpacity={0.7}
-                    onPress={() => {
-                      // Delay to let touch event finish before state change
-                      setTimeout(() => useGameStore.getState().returnToRoomLobby(), 50);
-                    }}
-                  >
-                    <Text style={styles.gameOverBtnText}>NOUVELLE PARTIE</Text>
-                  </TouchableOpacity>
-                )}
-                {!isHostOrLocal && (
-                  <Text style={styles.gameOverWaitText}>En attente de l'hôte...</Text>
-                )}
-                <TouchableOpacity 
-                  style={[styles.gameOverBtn, styles.gameOverBtnSecondary]}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    // Delay to let touch event finish before state change
-                    setTimeout(() => useGameStore.getState().resetToLobby(), 50);
-                  }}
-                >
-                  <Text style={styles.gameOverBtnTextSecondary}>QUITTER</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-        </View>
-
-        {/* ─── FLOATING CONTROLS (Dice, then Players) just above bottom bar ─── */}
-        <View style={styles.floatingControlsContainer} pointerEvents="box-none">
-          
-          {/* Dice & Status */}
-          <View style={styles.centerControl} pointerEvents="auto">
-            {!isGameOver && (
-              <View style={styles.diceContainer}>
-                <DiceDisplay />
-              </View>
-            )}
-            
-            {/* Status messages in center */}
-            {((turnPhase === 'WAITING_FOR_DICE' && !isLocalPlayerTurn) || (turnPhase === 'IN_DEBT' && !isLocalPlayerTurn)) && (
-              <View style={styles.phaseIndicator}>
-                <Text style={styles.phaseText}>
-                  {turnPhase === 'IN_DEBT'
-                    ? `🆘 ${currentPlayer?.name} cherche de l'argent…`
-                    : `⏳ ${currentPlayer?.name || 'Joueur'} réfléchit…`}
+      {isGameOver && winner && (
+        <View style={styles.gameOverOverlay}>
+        <View style={styles.gameOverBanner} pointerEvents="auto">
+          <Icon name="crown" style={styles.gameOverCrown} />
+          <Text style={styles.gameOverTitle}>{didIWin ? 'VICTOIRE !' : 'PARTIE FINIE'}</Text>
+          <Text style={styles.gameOverName}>{didIWin ? 'Bravo !' : `${winner.name} l'emporte`}</Text>
+          <View style={styles.ranking}>
+            {ranking.map((p, i) => (
+              <View key={p.id} style={styles.rankingRow}>
+                <Text style={[styles.rankingText, p.id === localPlayerId && styles.rankingMe]} numberOfLines={1}>
+                  {i + 1}. {p.name}
+                </Text>
+                <Text style={[styles.rankingText, p.id === localPlayerId && styles.rankingMe]}>
+                  {p.isBankrupt ? 'Faillite' : formatCurrency(computeNetWorth(p, board))}
                 </Text>
               </View>
-            )}
-            {(isBotDecision || isBotJailDecision) && (
-              <View style={styles.phaseIndicator}>
-                <Text style={styles.phaseText}>🤖 Le bot réfléchit...</Text>
-              </View>
-            )}
-            {isJailDecision && !isLocalPlayerTurn && !currentPlayer?.isBot && (
-              <View style={styles.phaseIndicator}>
-                <Text style={styles.phaseText}>⛓️ {currentPlayer?.name} est en prison...</Text>
-              </View>
-            )}
-            {isLocalJailDecision && <JailPanel />}
-            {turnPhase === 'IN_DEBT' && isLocalPlayerTurn && <DebtPanel />}
+            ))}
           </View>
 
-          {/* Players Row */}
-          <View style={styles.playersWrapper} pointerEvents="auto">
-            <ScrollView 
-              ref={playersScrollRef}
-              horizontal 
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.playersScrollContent}
-              style={styles.playersScroll}
-            >
-              {players.map((player, index) => (
-                <View key={player.id} style={styles.playerCardContainer}>
-                  <PlayerCard
-                    player={player}
-                    index={index}
-                    isActive={index === currentPlayerIndex}
-                  />
-                  {/* Timer display under active player card */}
-                  {index === currentPlayerIndex && turnTimeRemaining !== null && !player.isBot && (
-                    <View style={[styles.timerContainer, turnTimeRemaining <= 5000 && styles.timerUrgent]}>
-                      <Text style={[styles.timerText, turnTimeRemaining <= 5000 && styles.timerTextUrgent]}>
-                        ⏱ {Math.ceil(turnTimeRemaining / 1000)}s
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-        </View>
-
-      </View>
-
-      {/* ─── BOTTOM BAR (Stretches to absolute bottom) ─── */}
-      <View style={styles.bottomBar} pointerEvents="box-none">
-        <View style={styles.controlsRow} pointerEvents="box-none">
-          <BarButton icon="📜" label="Journal" onPress={() => setIsGameLogOpen(true)} />
-          <BarButton
-            icon={canBuildNow ? '🏗️' : '🏠'}
-            label={canBuildNow ? 'Construire' : 'Mes biens'}
-            ready={canBuildNow}
-            onPress={() => localPlayerId && openProperties(localPlayerId)}
-          />
-
-          {/* Center: Roll Button (if available) */}
-          <View style={styles.bottomCenterControl} pointerEvents="auto">
-            {canRoll && !isGameOver && (
-              <TouchableOpacity
-                style={styles.rollButton}
-                onPress={() => rollDice(true)}
-                activeOpacity={0.8}
+          <View style={styles.gameOverActions}>
+            {isHostOrLocal && (
+              <TouchableOpacity 
+                style={styles.gameOverBtn}
+                activeOpacity={0.7}
+                onPress={() => {
+                  // Delay to let touch event finish before state change
+                  setTimeout(() => useGameStore.getState().returnToRoomLobby(), 50);
+                }}
               >
-                <Text style={styles.rollButtonIcon}>🎲</Text>
-                <Text style={styles.rollButtonText}>LANCER</Text>
+                <Text style={styles.gameOverBtnText}>NOUVELLE PARTIE</Text>
               </TouchableOpacity>
             )}
+            {!isHostOrLocal && (
+              <Text style={styles.gameOverWaitText}>En attente de l'hôte...</Text>
+            )}
+            <TouchableOpacity 
+              style={[styles.gameOverBtn, styles.gameOverBtnSecondary]}
+              activeOpacity={0.7}
+              onPress={() => {
+                // Delay to let touch event finish before state change
+                setTimeout(() => useGameStore.getState().resetToLobby(), 50);
+              }}
+            >
+              <Text style={styles.gameOverBtnTextSecondary}>QUITTER</Text>
+            </TouchableOpacity>
           </View>
-
-          <BarButton icon="🤝" label="Échange" onPress={() => setIsTradeModalOpen(true)} />
         </View>
-      </View>
+        </View>
+      )}
 
       {didIWin && <Confetti />}
 
@@ -358,296 +328,81 @@ export const HUDLayer = () => {
 };
 
 const styles = StyleSheet.create({
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 100,
-    justifyContent: 'space-between',
-  },
-  centerArea: {
-    flex: 1,
-    width: '100%',
-    zIndex: 20, // Assure que les éléments flottants sont au-dessus du fond
-  },
-  topBar: {
-    paddingTop: Platform.OS === 'ios' ? 48 : StatusBar.currentHeight || 24,
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.sm,
-    backgroundColor: 'rgba(18, 18, 18, 0.95)',
-    borderBottomWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    position: 'relative',
-    zIndex: 10,
-    width: '100%',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  topHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '100%',
-  },
-  topLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  logoWrapper: {
-    position: 'relative',
-    width: 42,
-    height: 42,
-    marginRight: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  logoMist: {
-    position: 'absolute',
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    top: 16,
-    left: 16,
-    zIndex: -1,
-    backgroundColor: 'transparent',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 1,
-    shadowRadius: 25,
-    elevation: 20,
-  },
-  logoImageOnly: {
-    width: 42,
-    height: 42,
-  },
-  madapolyTitle: {
-    fontSize: 20,
-    fontFamily: 'Inter_900Black',
-    letterSpacing: 2,
-  },
-  topRightGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  topSubInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: BORDER_RADIUS.md,
-  },
-  subInfoCol: {
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-  },
-  subInfoLabel: {
-    color: 'rgba(255,255,255,0.4)',
-    fontSize: 8,
-    fontFamily: 'Inter_700Bold',
-    letterSpacing: 1,
-    marginBottom: 2,
-  },
-  subInfoValue: {
-    color: COLORS.white,
-    fontSize: 10,
-    fontFamily: 'Inter_900Black',
-  },
-  subInfoDivider: {
-    width: 1,
-    height: 20,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-  },
-  topActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  chronoBadge: {
-    backgroundColor: 'rgba(18,18,18,0.85)',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-  },
-  chronoBadgeUrgent: {
-    borderColor: '#EF4444',
-    backgroundColor: 'rgba(239,68,68,0.15)',
-  },
-  chronoText: {
-    color: '#FFF',
-    fontFamily: 'Inter_700Bold',
-    fontSize: 14,
-    letterSpacing: 1,
-  },
-  chronoTextUrgent: {
-    color: '#EF4444',
-  },
-  centerSpacer: {
-    flex: 1,
-  },
+  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 100 },
 
-  // ─── BOTTOM BAR ───
-  bottomBar: {
-    paddingTop: SPACING.sm,
-    paddingBottom: Platform.OS === 'ios' ? 34 : SPACING.md,
-    width: '100%',
-    backgroundColor: 'rgba(18, 18, 18, 0.95)',
-    borderTopWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 8,
-    zIndex: 10,
-  },
-  controlsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.sm,
-    width: '100%',
-  },
-  bottomCenterControl: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sideControl: {
-    width: 66,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  // ─── Mobile ───
+  topBar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30, backgroundColor: COLORS.surface },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 48 },
+  logo: { width: 38, height: 38 },
+  cardsScroll: { flexGrow: 0 },
+  cardsRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 8 },
+  bottomBar: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 30, backgroundColor: COLORS.surface },
+  controls: { flexDirection: 'row', alignItems: 'center', paddingTop: 8, paddingHorizontal: 4 },
+  mainSlot: { flex: 1.9, minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
 
-  // ─── FLOATING CONTROLS ───
-  floatingControlsContainer: {
-    width: '100%',
-    alignItems: 'center',
-    paddingBottom: SPACING.md,
-    zIndex: 20,
-  },
-  playersWrapper: {
-    width: '100%',
-    marginBottom: 8,
-  },
-  playersScroll: {
-    flexGrow: 0,
-  },
-  playersScrollContent: {
-    paddingTop: 16, // place pour les montants gagnés ou perdus
-    paddingHorizontal: SPACING.md,
-    gap: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: '100%',
-  },
-  centerControl: {
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8, // Ajout d'une marge sous les dés
-  },
-  actionCircleBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  actionCircleBtnReady: {
-    backgroundColor: 'rgba(34, 197, 94, 0.25)',
-    borderColor: COLORS.success,
-  },
-  actionCircleLabelReady: {
-    color: COLORS.success,
-  },
-  actionCircleIcon: {
-    fontSize: 20,
-  },
-  actionCircleLabel: {
-    color: 'rgba(255,255,255,0.75)',
-    fontSize: 11,
-    fontFamily: 'Inter_600SemiBold',
-    textAlign: 'center',
-  },
-  diceContainer: {
-    backgroundColor: 'rgba(18, 18, 18, 0.85)',
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: BORDER_RADIUS.lg,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    // Glassmorphism
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 8,
-  },
+  // ─── Ordinateur ───
+  side: { position: 'absolute', top: 0, bottom: 0, zIndex: 30, backgroundColor: COLORS.surface },
+  sideLeft: { left: 0 },
+  sideRight: { right: 0 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
+  brandText: { flex: 1, color: COLORS.white, fontSize: 26, fontFamily: FONTS.display },
+  sideCards: { gap: 10, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 20 },
+  diceTray: { height: 190, alignItems: 'center', justifyContent: 'center', paddingTop: 30, backgroundColor: COLORS.table },
+  sideMain: { minHeight: 110, justifyContent: 'center', paddingHorizontal: 16 },
+  sideGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16 },
 
-  // ─── ROLL BUTTON ───
+  // ─── Commun ───
+  matchInfoFill: { flex: 1 },
+  matchInfoWide: { paddingTop: 10 },
+  matchInfo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 40 },
+  turnText: { color: COLORS.white, fontSize: 18, fontFamily: FONTS.display },
+  roomText: { color: COLORS.gold, fontSize: 14, fontFamily: 'Inter_700Bold' },
+  chrono: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: COLORS.gold,
+  },
+  chronoUrgent: { backgroundColor: COLORS.danger },
+  chronoText: { color: COLORS.ink, fontSize: 15, fontFamily: FONTS.display },
+  boardArea: { position: 'absolute', alignItems: 'center', zIndex: 20 },
+  spacer: { flex: 1 },
+
+  barButtonFill: { flex: 1 },
+  barButton: { minHeight: 54, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  barButtonLarge: {
+    width: 119, minHeight: 78, borderRadius: 14,
+    borderWidth: 1.5, borderColor: COLORS.surfaceBorder, backgroundColor: COLORS.surfaceAlt,
+  },
+  barButtonReady: { borderColor: COLORS.gold },
+  barLabel: { color: COLORS.textSecondary, fontSize: 11, fontFamily: 'Inter_600SemiBold' },
+  barLabelReady: { color: COLORS.gold },
+
   rollButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.primary,
-    paddingVertical: 11,
-    paddingHorizontal: 22,
-    borderRadius: BORDER_RADIUS.xl,
-    gap: 8,
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.45,
-    shadowRadius: 10,
-    elevation: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    alignSelf: 'stretch', minHeight: 54, alignItems: 'center', justifyContent: 'center',
+    borderRadius: 16, backgroundColor: COLORS.gold,
+    borderBottomWidth: 5, borderBottomColor: COLORS.goldDark,
   },
-  rollButtonIcon: {
-    fontSize: 18,
-  },
-  rollButtonText: {
-    color: COLORS.white,
-    fontSize: 16,
-    fontFamily: 'Inter_900Black',
-    letterSpacing: 2,
-  },
+  rollButtonLarge: { minHeight: 72, borderRadius: 18 },
+  rollText: { color: COLORS.ink, fontSize: 24, fontFamily: FONTS.display },
+  rollTextLarge: { fontSize: 32 },
+  status: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  statusText: { flexShrink: 1, color: COLORS.white, fontSize: 14, fontFamily: 'Inter_600SemiBold', textAlign: 'center' },
 
-  // ─── PHASE INDICATOR ───
-  phaseIndicator: {
-    backgroundColor: 'rgba(18, 18, 18, 0.7)',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: BORDER_RADIUS.md,
+  gameOverOverlay: {
+    ...StyleSheet.absoluteFillObject, zIndex: 40, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(20, 8, 5, 0.6)',
   },
-  phaseText: {
-    color: '#D8D8E6',
-    fontSize: 14,
-    fontFamily: 'Inter_400Regular',
-  },
-
   // ─── GAME OVER BANNER ───
   gameOverBanner: {
-    alignSelf: 'center',
-    marginTop: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(18, 18, 18, 0.95)',
+    backgroundColor: '#341A14',
     paddingVertical: 24,
     paddingHorizontal: 40,
     borderRadius: 24,
     borderWidth: 2,
-    borderColor: '#FEDB01',
+    borderColor: '#F5B83D',
     // Gold glow
-    shadowColor: '#FEDB01',
+    shadowColor: '#F5B83D',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.6,
     shadowRadius: 30,
@@ -658,9 +413,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   gameOverTitle: {
-    color: '#FEDB01',
+    color: '#F5B83D',
     fontSize: 28,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     letterSpacing: 2,
   },
   gameOverName: {
@@ -681,7 +436,7 @@ const styles = StyleSheet.create({
   },
   rankingText: {
     flexShrink: 1,
-    color: '#C9C9DA',
+    color: '#DDBFA1',
     fontSize: 14,
     fontFamily: 'Inter_600SemiBold',
   },
@@ -709,8 +464,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.1)',
   },
   gameOverBtnText: {
-    color: '#FFF',
-    fontFamily: 'Inter_900Black',
+    color: COLORS.white,
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 14,
     letterSpacing: 1,
   },
@@ -727,32 +482,4 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
 
-  // ─── TIMER STYLES ───
-  playerCardContainer: {
-    alignItems: 'center',
-  },
-  timerContainer: {
-    // Posé sur la carte : son apparition ne décale pas l'interface
-    position: 'absolute',
-    top: -16,
-    left: 10,
-    backgroundColor: '#121212',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: BORDER_RADIUS.sm,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
-  },
-  timerUrgent: {
-    backgroundColor: 'rgba(225, 29, 20, 0.8)',
-    borderColor: 'rgba(225, 29, 20, 0.3)',
-  },
-  timerText: {
-    color: COLORS.white,
-    fontSize: 11,
-    fontFamily: 'Inter_600SemiBold',
-  },
-  timerTextUrgent: {
-    color: COLORS.white,
-  },
 });

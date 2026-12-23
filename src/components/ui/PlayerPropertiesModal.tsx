@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import React from 'react';
 import { StyleSheet, View, Text, Modal, TouchableOpacity, ScrollView, Image } from 'react-native';
 
@@ -11,11 +12,10 @@ import { calculateRent } from '../../utils/rentCalculator';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-const HOUSE_ICONS = ['', '🏠', '🏠🏠', '🏠🏠🏠', '🏠🏠🏠🏠', '🏨'];
 
 function getTypeLabel(space: BoardSpace) {
-  if (space.type === 'railroad') return '🚂 Gare';
-  if (space.type === 'utility')  return '⚡ Service public';
+  if (space.type === 'railroad') return 'Gare';
+  if (space.type === 'utility')  return 'Service public';
   return null;
 }
 
@@ -85,7 +85,7 @@ export const PlayerPropertiesModal = () => {
             <View style={styles.headerLeft}>
               {TOKEN_IMAGES[player.avatar]
                 ? <Image source={TOKEN_IMAGES[player.avatar]} style={styles.playerAvatarImg} />
-                : <Text style={styles.playerAvatar}>{player.avatar || '🎮'}</Text>
+                : <Icon name="account" style={styles.playerAvatar} />
               }
               <View>
                 <Text style={styles.title}>{player.name}</Text>
@@ -93,7 +93,7 @@ export const PlayerPropertiesModal = () => {
               </View>
             </View>
             <TouchableOpacity onPress={() => setSelectedPlayerIdForProps(null)} style={styles.closeBtn}>
-              <Text style={styles.closeText}>✕</Text>
+              <Icon name="close" style={styles.closeText} />
             </TouchableOpacity>
           </View>
 
@@ -124,11 +124,11 @@ export const PlayerPropertiesModal = () => {
                     <View style={styles.groupHeader}>
                       <View style={[styles.groupColorDot, { backgroundColor: colorKey.startsWith('#') ? colorKey : '#666' }]} />
                       <Text style={styles.groupLabel}>
-                        {colorKey === 'railroad' ? '🚂 Gares' : colorKey === 'utility' ? '⚡ Services' : colorKey.startsWith('#') ? 'Groupe' : colorKey}
+                        {colorKey === 'railroad' ? 'Gares' : colorKey === 'utility' ? 'Services' : colorKey.startsWith('#') ? 'Groupe' : colorKey}
                       </Text>
                       {hasFullGroup && (
                         <View style={styles.monopolyBadge}>
-                          <Text style={styles.monopolyBadgeText}>MONOPOLE ★</Text>
+                          <Text style={styles.monopolyBadgeText}>MONOPOLE</Text>
                         </View>
                       )}
                     </View>
@@ -165,7 +165,9 @@ export const PlayerPropertiesModal = () => {
                                 <Text style={styles.propertyMeta}>{typeLabel}</Text>
                               ) : (
                                 <Text style={styles.propertyMeta}>
-                                  {houseCount === 0 ? 'Terrain nu' : HOUSE_ICONS[houseCount]}
+                                  {houseCount === 0 ? 'Terrain nu'
+                                    : houseCount === 5 ? <Icon name="office-building" size={16} color={COLORS.gold} />
+                                    : Array.from({ length: houseCount }, (_, i) => <Icon key={i} name="home" size={16} color={COLORS.success} />)}
                                 </Text>
                               )}
                               {!isMortgaged && (
@@ -179,7 +181,7 @@ export const PlayerPropertiesModal = () => {
                           {space.price && (
                             <Text style={styles.priceTag}>{space.price} AR</Text>
                           )}
-                          {buildable.includes(space.id) && <Text style={styles.buildTag}>🏗️</Text>}
+                          {buildable.includes(space.id) && <Icon name="crane" style={styles.buildTag} />}
                           <Text style={styles.chevron}>›</Text>
                         </TouchableOpacity>
                       );
@@ -197,14 +199,17 @@ export const PlayerPropertiesModal = () => {
 
 const styles = StyleSheet.create({
   buildTag: { fontSize: 16, marginLeft: 6 },
-  chevron: { color: '#8888B8', fontSize: 22, marginLeft: 8, marginRight: 4 },
+  chevron: { color: '#DDBFA1', fontSize: 22, marginLeft: 8, marginRight: 4 },
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.75)',
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#1A1A2E',
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    backgroundColor: '#341A14',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     maxHeight: '82%',
@@ -237,12 +242,12 @@ const styles = StyleSheet.create({
     resizeMode: 'contain',
   },
   title: {
-    color: '#FFF',
+    color: COLORS.white,
     fontSize: 20,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
   },
   subtitle: {
-    color: 'rgba(255,255,255,0.45)',
+    color: 'rgba(255,240,215,0.62)',
     fontSize: 13,
     fontFamily: 'Inter_400Regular',
     marginTop: 2,
@@ -256,7 +261,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   closeText: {
-    color: '#AAA',
+    color: '#DDBFA1',
     fontSize: 16,
     fontFamily: 'Inter_700Bold',
   },
@@ -283,7 +288,7 @@ const styles = StyleSheet.create({
   valueAmount: {
     color: '#1FB25A',
     fontSize: 18,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
   },
 
   // ── List ──
@@ -308,7 +313,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   groupLabel: {
-    color: 'rgba(255,255,255,0.5)',
+    color: 'rgba(255,240,215,0.62)',
     fontSize: 12,
     fontFamily: 'Inter_700Bold',
     textTransform: 'uppercase',
@@ -326,7 +331,7 @@ const styles = StyleSheet.create({
   monopolyBadgeText: {
     color: '#EB8A13',
     fontSize: 10,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     letterSpacing: 0.5,
   },
 
@@ -357,14 +362,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   propertyName: {
-    color: '#FFF',
+    color: COLORS.white,
     fontFamily: 'Inter_700Bold',
     fontSize: 15,
     flex: 1,
   },
   propertyNameMortgaged: {
     textDecorationLine: 'line-through',
-    color: 'rgba(255,255,255,0.5)',
+    color: 'rgba(255,240,215,0.62)',
   },
   mortgagedBadge: {
     backgroundColor: 'rgba(225, 2, 20, 0.2)',
@@ -375,7 +380,7 @@ const styles = StyleSheet.create({
   mortgagedText: {
     color: '#E10214',
     fontSize: 9,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     letterSpacing: 0.5,
   },
   propertyBottomRow: {
@@ -384,7 +389,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   propertyMeta: {
-    color: 'rgba(255,255,255,0.45)',
+    color: 'rgba(255,240,215,0.62)',
     fontSize: 13,
     fontFamily: 'Inter_400Regular',
   },
@@ -394,20 +399,20 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_700Bold',
   },
   mortgagedRent: {
-    color: 'rgba(255,255,255,0.3)',
+    color: 'rgba(255,240,215,0.62)',
     fontSize: 12,
     fontFamily: 'Inter_400Regular',
     fontStyle: 'italic',
   },
   priceTag: {
-    color: 'rgba(255,255,255,0.3)',
+    color: 'rgba(255,240,215,0.62)',
     fontSize: 12,
     fontFamily: 'Inter_400Regular',
     paddingRight: 10,
   },
 
   emptyText: {
-    color: 'rgba(255,255,255,0.35)',
+    color: 'rgba(255,240,215,0.62)',
     fontFamily: 'Inter_400Regular',
     textAlign: 'center',
     marginTop: 30,

@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import React, { useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Modal } from 'react-native';
 import { useGameStore } from '../../store/useGameStore';
@@ -67,10 +68,12 @@ export const SettingsButton = () => {
     <>
       <TouchableOpacity
         style={styles.settingsButton}
+        accessibilityRole="button"
+        accessibilityLabel="Menu"
         onPress={() => setShowMenu(true)}
         activeOpacity={0.7}
       >
-        <Text style={styles.settingsIcon}>☰</Text>
+        <Icon name="menu" style={styles.settingsIcon} />
       </TouchableOpacity>
 
       {/* Menu Modal */}
@@ -88,7 +91,7 @@ export const SettingsButton = () => {
           <View style={styles.menuContent}>
             {/* Toggle Musique */}
             <TouchableOpacity style={styles.toggleRow} onPress={toggleMusic} activeOpacity={0.7}>
-              <Text style={styles.toggleIcon}>🎵</Text>
+              <Icon name="music" style={styles.toggleIcon} />
               <Text style={styles.toggleLabel}>Musique</Text>
               <View style={[styles.toggleTrack, musicOn && styles.toggleTrackOn]}>
                 <View style={[styles.toggleKnob, musicOn && styles.toggleKnobOn]} />
@@ -97,7 +100,7 @@ export const SettingsButton = () => {
 
             {/* Toggle Sons */}
             <TouchableOpacity style={styles.toggleRow} onPress={toggleSfx} activeOpacity={0.7}>
-              <Text style={styles.toggleIcon}>🔊</Text>
+              <Icon name="volume-high" style={styles.toggleIcon} />
               <Text style={styles.toggleLabel}>Sons du jeu</Text>
               <View style={[styles.toggleTrack, sfxOn && styles.toggleTrackOn]}>
                 <View style={[styles.toggleKnob, sfxOn && styles.toggleKnobOn]} />
@@ -107,7 +110,7 @@ export const SettingsButton = () => {
             {/* Vitesse : en ligne, tout le monde garde le même rythme */}
             {networkRole === 'local' && (
               <TouchableOpacity style={styles.toggleRow} onPress={toggleFast} activeOpacity={0.7}>
-                <Text style={styles.toggleIcon}>⚡</Text>
+                <Icon name="lightning-bolt" style={styles.toggleIcon} />
                 <Text style={styles.toggleLabel}>Jeu rapide</Text>
                 <View style={[styles.toggleTrack, fastOn && styles.toggleTrackOn]}>
                   <View style={[styles.toggleKnob, fastOn && styles.toggleKnobOn]} />
@@ -125,7 +128,7 @@ export const SettingsButton = () => {
               }}
               activeOpacity={0.7}
             >
-              <Text style={styles.menuIcon}>❓</Text>
+              <Icon name="help-circle" style={styles.menuIcon} />
               <Text style={styles.menuText}>Comment jouer</Text>
             </TouchableOpacity>
 
@@ -139,7 +142,7 @@ export const SettingsButton = () => {
               }}
               activeOpacity={0.7}
             >
-              <Text style={styles.menuIcon}>🏳️</Text>
+              <Icon name="flag" style={styles.menuIcon} />
               <Text style={styles.menuText}>Abandonner</Text>
             </TouchableOpacity>
             )}
@@ -153,7 +156,7 @@ export const SettingsButton = () => {
               }}
               activeOpacity={0.7}
             >
-              <Text style={styles.menuIcon}>🚪</Text>
+              <Icon name="door-open" style={styles.menuIcon} />
               <Text style={styles.menuText}>Quitter la partie</Text>
             </TouchableOpacity>
           </View>
@@ -171,7 +174,7 @@ export const SettingsButton = () => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalIcon}>🏳️</Text>
+            <Icon name="flag" style={styles.modalIcon} />
             <Text style={styles.modalTitle}>Abandonner la partie ?</Text>
             <Text style={styles.modalDescription}>
               Vos propriétés retourneront à la banque et vous serez éliminé. Cette action est irréversible.
@@ -205,7 +208,7 @@ export const SettingsButton = () => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalIcon}>🚪</Text>
+            <Icon name="door-open" style={styles.modalIcon} />
             <Text style={styles.modalTitle}>Quitter la partie ?</Text>
             <Text style={styles.modalDescription}>
               {networkRole === 'local'
@@ -223,7 +226,7 @@ export const SettingsButton = () => {
                 <Text style={styles.cancelText}>Annuler</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.confirmButton, { backgroundColor: '#6B7280' }]}
+                style={[styles.confirmButton, { backgroundColor: '#6A3E2F' }]}
                 onPress={handleQuit}
                 activeOpacity={0.8}
               >
@@ -254,12 +257,12 @@ const styles = StyleSheet.create({
   },
   settingsIcon: {
     fontSize: 20,
-    color: '#FFF',
+    color: COLORS.white,
   },
 
   // ── Menu ──
   menuContent: {
-    backgroundColor: '#1A1A1A',
+    backgroundColor: '#2B120C',
     borderRadius: 16,
     paddingVertical: 8,
     width: 240,
@@ -282,7 +285,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   menuText: {
-    color: '#FFF',
+    color: COLORS.white,
     fontSize: 15,
     fontFamily: 'Inter_600SemiBold',
   },
@@ -305,7 +308,7 @@ const styles = StyleSheet.create({
   },
   toggleLabel: {
     flex: 1,
-    color: '#FFF',
+    color: COLORS.white,
     fontSize: 15,
     fontFamily: 'Inter_600SemiBold',
   },
@@ -339,7 +342,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalContent: {
-    backgroundColor: '#1A1A1A',
+    backgroundColor: '#2B120C',
     borderRadius: 20,
     padding: 28,
     marginHorizontal: 30,
@@ -357,9 +360,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   modalTitle: {
-    color: '#FFF',
+    color: COLORS.white,
     fontSize: 20,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     textAlign: 'center',
     marginBottom: 10,
   },
@@ -384,7 +387,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cancelText: {
-    color: '#FFF',
+    color: COLORS.white,
     fontFamily: 'Inter_700Bold',
     fontSize: 15,
   },
@@ -396,7 +399,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   confirmText: {
-    color: '#FFF',
+    color: COLORS.white,
     fontFamily: 'Inter_700Bold',
     fontSize: 15,
   },

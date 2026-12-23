@@ -1,30 +1,34 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Image } from 'react-native';
-import { TOKEN_IMAGES } from '../../constants/tokens';
 import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
-import { playerColor } from '../../constants/players';
+import { TOKEN_IMAGES } from '../../constants/tokens';
+import { playerColor, playerTextColor } from '../../constants/players';
 import { formatCurrency } from '../../utils/mathHelpers';
 import { useGameStore } from '../../store/useGameStore';
 import { Player } from '../../types';
-import { COLORS, SPACING, BORDER_RADIUS } from '../../styles/theme';
+import { COLORS, FONTS } from '../../styles/theme';
+import { Icon } from './Icon';
 
 interface PlayerCardProps {
   player: Player;
   isActive: boolean;
   index: number;
+  /** Panneau latéral : carte pleine largeur, avec le nombre de biens. */
+  large?: boolean;
+  /** Part du temps de jeu restante (0 à 1), ou null. */
+  timeLeft?: number | null;
 }
 
-/**
- * PlayerCard displays a compact player info chip:
- * Name, Balance, and jail icon if applicable.
- * The active player's card is visually highlighted.
- */
-export const PlayerCard = React.memo(({ player, isActive, index }: PlayerCardProps) => {
-  const isBankrupt = player.isBankrupt;
-  const setSelectedPlayerIdForProps = useGameStore(s => s.setSelectedPlayerIdForProps);
-  const color = playerColor(index);
+/** Joueur, argent et état. La carte du joueur actif prend sa couleur. */
+export const PlayerCard = React.memo(({ player, isActive, index, large = false, timeLeft = null }: PlayerCardProps) => {
+  const { isBankrupt } = player;
+  const active = isActive && !isBankrupt;
+  const openProperties = useGameStore(s => s.setSelectedPlayerIdForProps);
+  const isMe = useGameStore(s => s.localPlayerId === player.id);
+  const ownedCount = useGameStore(s => Object.values(s.board).filter(r => r.ownerId === player.id).length);
+  const textColor = active ? playerTextColor(index) : COLORS.white;
 
-  // Montant gagné ou perdu, affiché brièvement au-dessus de la carte
+  // Montant gagné ou perdu, affiché brièvement sur la carte
   const previousBalance = useRef(player.balance);
   const [delta, setDelta] = useState<{ amount: number; key: number } | null>(null);
   useEffect(() => {
@@ -36,16 +40,59 @@ export const PlayerCard = React.memo(({ player, isActive, index }: PlayerCardPro
     return () => clearTimeout(timer);
   }, [player.balance, isBankrupt]);
 
+  const status = isBankrupt ? null
+    : player.inJail ? 'handcuffs'
+    : player.consecutiveTimeouts > 0 ? 'alarm'
+    : null;
+  // Petite carte : le montant seul, l'unité est la même partout
+  const money = large ? formatCurrency(player.balance) : formatCurrency(player.balance).replace(/\sAR$/, '');
+
   return (
-    <TouchableOpacity 
+    <TouchableOpacity
       activeOpacity={0.8}
-      onPress={() => setSelectedPlayerIdForProps(player.id)}
+      onPress={() => openProperties(player.id)}
+      accessibilityRole="button"
+      accessibilityLabel={`Biens de ${player.name}`}
       style={[
         styles.card,
-        isActive && !isBankrupt && [styles.cardActive, { borderColor: color }],
+        large ? styles.cardLarge : styles.cardFill,
+        active && { backgroundColor: playerColor(index), borderColor: COLORS.white },
         isBankrupt && styles.cardBankrupt,
       ]}
     >
+      <View style={[styles.avatar, large && styles.avatarLarge, { borderColor: active ? COLORS.white : playerColor(index) }]}>
+        {isBankrupt ? <Icon name="skull" size={large ? 24 : 16} color={COLORS.ink} />
+          : TOKEN_IMAGES[player.avatar]
+            ? <Image source={TOKEN_IMAGES[player.avatar]} style={large ? styles.avatarImgLarge : styles.avatarImg} />
+            : <Icon name={player.isBot ? 'robot' : 'account'} size={large ? 26 : 18} color={COLORS.ink} />}
+      </View>
+
+      <View style={styles.info}>
+        <Text style={[styles.name, large && styles.nameLarge, { color: active ? textColor : COLORS.textSecondary }]} numberOfLines={1}>
+          {isMe && !large ? 'Vous' : player.name}
+        </Text>
+        <Text style={[styles.balance, large && styles.balanceLarge, isBankrupt && styles.balanceBankrupt, { color: isBankrupt ? COLORS.danger : textColor }]} numberOfLines={1}>
+          {isBankrupt ? 'Faillite' : money}
+        </Text>
+        {large && !isBankrupt && (
+          <Text style={[styles.owned, { color: active ? textColor : COLORS.textSecondary }]}>
+            {ownedCount} propriété{ownedCount > 1 ? 's' : ''}
+          </Text>
+        )}
+      </View>
+
+      {status && (
+        <View style={styles.status}>
+          <Icon name={status} size={12} color={COLORS.ink} />
+        </View>
+      )}
+
+      {active && timeLeft !== null && (
+        <View style={styles.timerTrack}>
+          <View style={[styles.timerFill, { width: `${timeLeft * 100}%` }]} />
+        </View>
+      )}
+
       {delta && (
         <Animated.View
           key={delta.key}
@@ -59,152 +106,81 @@ export const PlayerCard = React.memo(({ player, isActive, index }: PlayerCardPro
           </Text>
         </Animated.View>
       )}
-
-      {/* Player avatar circle */}
-      <View style={[styles.avatar, { borderColor: color }]}>
-        {isBankrupt ? (
-          <Text style={styles.avatarText}>💀</Text>
-        ) : TOKEN_IMAGES[player.avatar] ? (
-          <Image source={TOKEN_IMAGES[player.avatar]} style={styles.avatarImg} />
-        ) : (
-          <Text style={styles.avatarText}>{player.avatar || (player.isBot ? '🤖' : '👤')}</Text>
-        )}
-      </View>
-
-      {/* Player info */}
-      <View style={styles.info}>
-        <View style={styles.nameRow}>
-          <Text style={[
-            styles.name, 
-            isActive && !isBankrupt && styles.nameActive,
-            isBankrupt && styles.nameBankrupt,
-          ]} numberOfLines={1}>
-            {player.name}
-          </Text>
-          {player.inJail && !isBankrupt && (
-            <Text style={styles.jailIcon}>🔒</Text>
-          )}
-          {player.consecutiveTimeouts > 0 && !isBankrupt && (
-            <Text style={styles.timeoutIcon}>⏰{player.consecutiveTimeouts}</Text>
-          )}
-        </View>
-        <Text style={[
-          styles.balance, 
-          isActive && !isBankrupt && styles.balanceActive,
-          isBankrupt && styles.balanceBankrupt,
-        ]}>
-          {isBankrupt ? 'FAILLITE' : formatCurrency(player.balance)}
-        </Text>
-      </View>
     </TouchableOpacity>
   );
 });
 
 const styles = StyleSheet.create({
+  cardFill: { flex: 1 },
   card: {
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(30, 30, 30, 0.85)',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: BORDER_RADIUS.lg,
-    marginHorizontal: 4,
+    gap: 5,
+    paddingHorizontal: 5,
+    borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.08)',
-    // Glassmorphism shadow
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
-    position: 'relative',
+    borderColor: COLORS.surfaceBorder,
+    backgroundColor: COLORS.surfaceAlt,
   },
-  cardActive: {
-    backgroundColor: 'rgba(18, 18, 18, 0.96)',
+  cardLarge: {
+    minHeight: 76,
+    gap: 12,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+  },
+  cardBankrupt: { opacity: 0.55 },
+  avatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.paper,
   },
+  avatarLarge: { width: 48, height: 48, borderRadius: 24, borderWidth: 3 },
+  avatarImg: { width: 21, height: 21, resizeMode: 'contain' },
+  avatarImgLarge: { width: 34, height: 34, resizeMode: 'contain' },
+  info: { flex: 1, minWidth: 0 },
+  name: { fontSize: 11, fontFamily: 'Inter_600SemiBold' },
+  nameLarge: { fontSize: 14 },
+  balance: { fontSize: 16, fontFamily: FONTS.display },
+  balanceLarge: { fontSize: 22 },
+  balanceBankrupt: { fontSize: 13 },
+  owned: { fontSize: 12, fontFamily: 'Inter_400Regular' },
+  status: {
+    position: 'absolute',
+    top: -7,
+    left: -4,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.gold,
+  },
+  timerTrack: {
+    position: 'absolute',
+    left: 8,
+    right: 8,
+    bottom: 2,
+    height: 3,
+    borderRadius: 2,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(0,0,0,0.3)',
+  },
+  timerFill: { height: '100%', backgroundColor: COLORS.gold },
   delta: {
     position: 'absolute',
-    top: -14,
-    right: 6,
+    right: 4,
+    bottom: -8,
     zIndex: 5,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 10,
   },
   deltaGain: { backgroundColor: '#15803D' },
-  deltaLoss: { backgroundColor: '#C81E1E' },
-  deltaText: {
-    color: COLORS.white,
-    fontSize: 12,
-    fontFamily: 'Inter_900Black',
-  },
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderWidth: 2,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 8,
-  },
-  avatarText: {
-    fontSize: 16,
-  },
-  avatarImg: {
-    width: 24,
-    height: 24,
-    resizeMode: 'contain',
-  },
-  info: {
-    flexShrink: 1,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  name: {
-    color: '#C9C9DA',
-    fontSize: 12,
-    fontFamily: 'Inter_400Regular',
-  },
-  nameActive: {
-    color: COLORS.white,
-    fontFamily: 'Inter_700Bold',
-  },
-  jailIcon: {
-    fontSize: 10,
-  },
-  timeoutIcon: {
-    fontSize: 10,
-    color: '#ff9500', // Orange pour indiquer l'avertissement
-  },
-  balance: {
-    color: '#C9C9DA',
-    fontSize: 14,
-    fontFamily: 'Inter_700Bold',
-  },
-  balanceActive: {
-    color: COLORS.accent,
-    fontFamily: 'Inter_900Black',
-  },
-
-  // ─── BANKRUPT STATE ───
-  cardBankrupt: {
-    opacity: 0.45,
-    backgroundColor: 'rgba(60, 10, 10, 0.85)',
-    borderColor: 'rgba(225, 2, 20, 0.3)',
-  },
-  nameBankrupt: {
-    color: 'rgba(255,255,255,0.4)',
-    textDecorationLine: 'line-through',
-  },
-  balanceBankrupt: {
-    color: '#E10214',
-    fontSize: 11,
-    fontFamily: 'Inter_900Black',
-    letterSpacing: 1,
-  },
+  deltaLoss: { backgroundColor: '#B91C1C' },
+  deltaText: { color: COLORS.white, fontSize: 13, fontFamily: FONTS.display },
 });

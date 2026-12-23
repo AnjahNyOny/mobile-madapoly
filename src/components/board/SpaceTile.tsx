@@ -9,6 +9,8 @@ interface SpaceTileProps {
   layout: TileLayout;
 }
 
+import { Icon } from '../ui/Icon';
+import { COLORS } from '../../styles/theme';
 import { TileIconRenderer } from './TileIconRenderer';
 
 // Background colors per tile type
@@ -71,16 +73,14 @@ export const SpaceTile = React.memo(({ space, layout }: SpaceTileProps) => {
     };
 
     const isHorizontal = side === 'bottom' || side === 'top';
-    const isVertical = side === 'left' || side === 'right';
     
-    let content = null;
-    if (houseCount === 5) {
-      content = <View style={[styles.building, styles.hotel, isVertical && styles.hotelVertical]} />;
-    } else if (houseCount > 0) {
-      content = Array.from({ length: houseCount }).map((_, i) => (
-        <View key={i} style={[styles.building, styles.house]} />
+    // Sur une bande jaune, des bâtiments foncés restent visibles
+    const iconColor = space.color === '#FEDB01' ? COLORS.ink : COLORS.white;
+    const content = houseCount === 5
+      ? <Icon name="office-building" size={SIDE_TILE_WIDTH * 0.32} color={iconColor} />
+      : Array.from({ length: houseCount }, (_, i) => (
+        <Icon key={i} name="home" size={SIDE_TILE_WIDTH * 0.23} color={iconColor} />
       ));
-    }
 
     const containerStyle = [
       stripStyle,
@@ -88,7 +88,7 @@ export const SpaceTile = React.memo(({ space, layout }: SpaceTileProps) => {
       side === 'left' && { top: 0, right: 0, bottom: 0, width: width * STRIP_RATIO },
       side === 'top' && { bottom: 0, left: 0, right: 0, height: height * STRIP_RATIO },
       side === 'right' && { top: 0, left: 0, bottom: 0, width: width * STRIP_RATIO },
-      { flexDirection: isHorizontal ? 'row' : 'column', justifyContent: 'center', alignItems: 'center', gap: 2 }
+      { flexDirection: isHorizontal ? 'row' : 'column', justifyContent: 'center', alignItems: 'center' }
     ];
 
     return <View style={containerStyle as any}>{content}</View>;
@@ -194,24 +194,5 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_600SemiBold',
     textAlign: 'center',
     marginTop: 1,
-  },
-  building: {
-    borderWidth: 1,
-    borderColor: '#FFFFFF',
-    borderRadius: 1,
-  },
-  house: {
-    backgroundColor: '#1FB25A', // Monopoly green
-    width: 9,
-    height: 9,
-  },
-  hotel: {
-    backgroundColor: '#E10214', // Monopoly red
-    width: 22,
-    height: 11,
-  },
-  hotelVertical: {
-    width: 11,
-    height: 22,
   },
 });

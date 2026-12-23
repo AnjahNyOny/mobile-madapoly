@@ -15,7 +15,7 @@ import { saveGameState, clearSession, clearGameState, loadSession, saveSession }
 let turnTimeoutTimer: any = null;
 let turnUpdateInterval: any = null;
 let turnTimeoutStart: number = 0;
-const TURN_TIMEOUT_MS = 15000; // 15 seconds
+export const TURN_TIMEOUT_MS = 15000; // 15 seconds
 const DEBT_TIMEOUT_MS = 45000; // Régler une dette demande plus de réflexion
 
 // ─── Host grace timer (client-side, global so GameScreen can cancel it) ───
@@ -35,7 +35,7 @@ export interface GameEvent {
   id?: string; // Attribué par le store : évite de rejouer un événement resynchronisé
   type: 'info' | 'purchase' | 'tax' | 'jail' | 'go-bonus' | 'rent' | 'bankruptcy' | 'victory' | 'build' | 'sell' | 'error' | 'card' | 'monopoly';
   message: string;
-  emoji: string;
+  icon: string;
   card?: GameCard;
 }
 
@@ -174,7 +174,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       // If an event is provided and is different from the last one
       if (event && event !== get().lastEvent) {
         const entry: GameLogEntry = {
-          emoji: event.emoji,
+          icon: event.icon,
           message: event.message,
           type: event.type || 'info',
           turn: get().turnCount,
@@ -188,9 +188,9 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
   };
 
   // Helper to add a log entry without triggering a lastEvent
-  const addLog = (emoji: string, message: string, type: GameLogEntry['type'], extra?: Partial<GameLogEntry>) => {
+  const addLog = (icon: string, message: string, type: GameLogEntry['type'], extra?: Partial<GameLogEntry>) => {
     const entry: GameLogEntry = {
-      emoji,
+      icon,
       message,
       type,
       turn: get().turnCount,
@@ -217,7 +217,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       get().settleDebt();
       return;
     }
-    set({ lastEvent: { type: 'error', message: `${player.name} doit trouver ${-player.balance} AR !`, emoji: '🆘' } });
+    set({ lastEvent: { type: 'error', message: `${player.name} doit trouver ${-player.balance} AR !`, icon: 'lifebuoy' } });
     get().startTurnTimeout(DEBT_TIMEOUT_MS);
     broadcastIfHost(get);
   };
@@ -230,7 +230,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     set({ turnPhase: 'END_OF_TURN', debtCreditorId: null });
   };
 
-  const endGame = (winner: Player | undefined, message: string, emoji = '🏆') => {
+  const endGame = (winner: Player | undefined, message: string, icon = 'trophy') => {
     get().clearTurnTimeout();
     set({
       turnPhase: 'GAME_OVER',
@@ -238,7 +238,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       actionDeadline: null,
       activeTradeOffer: null,
       debtCreditorId: null,
-      lastEvent: { type: 'victory', message, emoji },
+      lastEvent: { type: 'victory', message, icon },
     });
     broadcastIfHost(get);
   };
@@ -350,7 +350,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
         turnPhase: 'GAME_OVER',
         networkStatus: 'connected',
         networkRole: 'local',
-        lastEvent: { type: 'victory', message: "Plus aucun joueur humain — partie terminée !", emoji: '👑' },
+        lastEvent: { type: 'victory', message: "Plus aucun joueur humain — partie terminée !", icon: 'crown' },
       });
     } else {
       set({
@@ -538,7 +538,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       activeTradeOffer: null,
       debtCreditorId: null,
       winnerId: null,
-      gameLog: [{ emoji: '🎬', message: 'La partie commence !', type: 'info', turn: 1, timestamp: Date.now() }],
+      gameLog: [{ icon: 'flag-checkered', message: 'La partie commence !', type: 'info', turn: 1, timestamp: Date.now() }],
       turnCount: 1,
       chanceDeck: initialChance,
       communityChestDeck: initialCommunity,
@@ -587,7 +587,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
         consecutiveDoubles: 0, 
         players: newPlayers, 
         turnPhase: 'END_OF_TURN',
-        lastEvent: { type: 'jail', message: `${player.name} fait 3 doubles ! Direction la prison !`, emoji: '🚔' },
+        lastEvent: { type: 'jail', message: `${player.name} fait 3 doubles ! Direction la prison !`, icon: 'handcuffs' },
       });
       broadcastIfHost(get);
       return;
@@ -599,7 +599,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     let event: GameEvent | null = null;
     if (newPosition < player.position) {
       player.balance += 200;
-      event = { type: 'go-bonus', message: `${player.name} passe par Départ ! +200 AR`, emoji: '🏁' };
+      event = { type: 'go-bonus', message: `${player.name} passe par Départ ! +200 AR`, icon: 'flag-checkered' };
     }
     
     player.position = newPosition;
@@ -615,7 +615,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     });
     // Log the dice roll
     const doubleText = isDouble ? ' (DOUBLE !)' : '';
-    addLog('🎲', `${player.name} lance ${die1} + ${die2} = ${die1 + die2}${doubleText}`, 'dice', { playerName: player.name });
+    addLog('dice-multiple', `${player.name} lance ${die1} + ${die2} = ${die1 + die2}${doubleText}`, 'dice', { playerName: player.name });
     // Clear timeout when player acts
     get().clearTurnTimeout();
     broadcastIfHost(get);
@@ -653,7 +653,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     }
 
     // Log the landing
-    addLog('📍', `${player.name} arrive sur ${space.name}`, 'move', { playerName: player.name });
+    addLog('map-marker', `${player.name} arrive sur ${space.name}`, 'move', { playerName: player.name });
 
     switch (space.type) {
       case 'property':
@@ -675,7 +675,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
             } else {
                 set({ 
                   turnPhase: 'END_OF_TURN',
-                  lastEvent: { type: 'info', message: `${player.name} n'a pas assez d'Ariary pour ${space.name}`, emoji: '💸' },
+                  lastEvent: { type: 'info', message: `${player.name} n'a pas assez d'Ariary pour ${space.name}`, icon: 'cash-minus' },
                 });
             }
             broadcastIfHost(get);
@@ -712,7 +712,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
                 lastEvent: { 
                   type: 'rent', 
                   message: `${player.name} paie ${rentDetail} de loyer à ${owner.name}`, 
-                  emoji: space.type === 'utility' ? '⚡' : space.type === 'railroad' ? '🚂' : '🏠' 
+                  icon: space.type === 'utility' ? 'lightning-bolt' : space.type === 'railroad' ? 'train' : 'home' 
                 },
               });
 
@@ -729,7 +729,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
         } else {
             set({ 
               turnPhase: 'END_OF_TURN',
-              lastEvent: { type: 'info', message: `${player.name} est chez soi à ${space.name}`, emoji: '🏡' },
+              lastEvent: { type: 'info', message: `${player.name} est chez soi à ${space.name}`, icon: 'home-heart' },
             });
             broadcastIfHost(get);
         }
@@ -745,7 +745,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
         set({ 
           players: newPlayers, 
           turnPhase: 'END_OF_TURN',
-          lastEvent: { type: 'tax', message: `${player.name} paie ${taxAmount} AR de taxe !`, emoji: '💰' },
+          lastEvent: { type: 'tax', message: `${player.name} paie ${taxAmount} AR de taxe !`, icon: 'cash-multiple' },
         });
 
         // ── FAILLITE : Vérifier si la taxe ruine le joueur ──
@@ -767,7 +767,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
           consecutiveDoubles: 0,
           players: newPlayers, 
           turnPhase: 'END_OF_TURN',
-          lastEvent: { type: 'jail', message: `${player.name} va en prison !`, emoji: '👮' },
+          lastEvent: { type: 'jail', message: `${player.name} va en prison !`, icon: 'handcuffs' },
         });
         broadcastIfHost(get);
         break;
@@ -855,7 +855,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
           lastEvent: { 
             type: 'card', 
             message: `${player.name} a tiré : "${card.text}"`, 
-            emoji: isChance ? '🃏' : '📦',
+            icon: isChance ? 'cards' : 'treasure-chest',
             card
           },
         };
@@ -920,8 +920,8 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       turnPhase: 'END_OF_TURN', 
       actionDeadline: null,
       lastEvent: completesGroup
-        ? { type: 'monopoly', message: `MONOPOLE ! ${player.name} complète le groupe avec ${space.name}`, emoji: '🌟' }
-        : { type: 'purchase', message: `${player.name} achète ${space.name} pour ${space.price} AR !`, emoji: '🏠' },
+        ? { type: 'monopoly', message: `MONOPOLE ! ${player.name} complète le groupe avec ${space.name}`, icon: 'star' }
+        : { type: 'purchase', message: `${player.name} achète ${space.name} pour ${space.price} AR !`, icon: 'home' },
     });
     // Clear timeout when player acts
     get().clearTurnTimeout();
@@ -952,7 +952,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       turnPhase: 'END_OF_TURN', 
       actionDeadline: null,
       players: newPlayers,
-      lastEvent: { type: 'info', message: `${player.name} passe sur ${space?.name || 'la case'}`, emoji: '⏭️' },
+      lastEvent: { type: 'info', message: `${player.name} passe sur ${space?.name || 'la case'}`, icon: 'skip-next' },
     });
     // Clear timeout when player acts
     get().clearTurnTimeout();
@@ -986,7 +986,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     set({
       players: newPlayers,
       board: newBoard,
-      lastEvent: { type: 'build', message: `${player.name} construit ${buildingName} sur ${space.name} !`, emoji: '🏗️' }
+      lastEvent: { type: 'build', message: `${player.name} construit ${buildingName} sur ${space.name} !`, icon: 'crane' }
     });
     broadcastIfHost(get);
   },
@@ -1009,7 +1009,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     // on laisse passer pour ne pas bloquer le joueur.
     const isSellingHotel = record.houseCount === 5;
     if (isSellingHotel && turnPhase !== 'IN_DEBT' && bankStock(board).houses < 4) {
-      set({ lastEvent: { type: 'error', message: `Pas assez de maisons en banque pour démolir l'hôtel !`, emoji: '⚠️' } });
+      set({ lastEvent: { type: 'error', message: `Pas assez de maisons en banque pour démolir l'hôtel !`, icon: 'alert' } });
       return;
     }
 
@@ -1025,7 +1025,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     set({
       players: newPlayers,
       board: newBoard,
-      lastEvent: { type: 'sell', message: `${player.name} vend ${buildingName} sur ${space.name} (+${sellPrice} AR)`, emoji: '🔨' }
+      lastEvent: { type: 'sell', message: `${player.name} vend ${buildingName} sur ${space.name} (+${sellPrice} AR)`, icon: 'hammer' }
     });
     closeDebtIfPaid();
     broadcastIfHost(get);
@@ -1045,7 +1045,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
     if (!space || !canMortgage(player.id, propertyId, board)) {
       if (record?.ownerId === player.id && !record.isMortgaged) {
-        set({ lastEvent: { type: 'error', message: `Vendez d'abord les maisons du groupe de couleur !`, emoji: '⚠️' } });
+        set({ lastEvent: { type: 'error', message: `Vendez d'abord les maisons du groupe de couleur !`, icon: 'alert' } });
       }
       return;
     }
@@ -1060,7 +1060,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     set({
       players: newPlayers,
       board: newBoard,
-      lastEvent: { type: 'info', message: `${player.name} hypothèque ${space.name} (+${amount} AR)`, emoji: '🏦' }
+      lastEvent: { type: 'info', message: `${player.name} hypothèque ${space.name} (+${amount} AR)`, icon: 'bank' }
     });
     closeDebtIfPaid();
     broadcastIfHost(get);
@@ -1083,7 +1083,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     const cost = unmortgageCost(space);
 
     if (player.balance < cost) {
-      set({ lastEvent: { type: 'error', message: `Fonds insuffisants pour lever l'hypothèque !`, emoji: '💸' } });
+      set({ lastEvent: { type: 'error', message: `Fonds insuffisants pour lever l'hypothèque !`, icon: 'cash-minus' } });
       return;
     }
 
@@ -1096,7 +1096,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     set({
       players: newPlayers,
       board: newBoard,
-      lastEvent: { type: 'info', message: `${player.name} lève l'hypothèque de ${space.name} (-${cost} AR)`, emoji: '🏡' }
+      lastEvent: { type: 'info', message: `${player.name} lève l'hypothèque de ${space.name} (-${cost} AR)`, icon: 'home-heart' }
     });
     broadcastIfHost(get);
   },
@@ -1121,7 +1121,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       set({ 
         turnPhase: 'WAITING_FOR_DICE', 
         actionDeadline: null,
-        lastEvent: { type: 'info', message: `${currentPlayer.name} a fait un double et rejoue !`, emoji: '🎲' },
+        lastEvent: { type: 'info', message: `${currentPlayer.name} a fait un double et rejoue !`, icon: 'dice-multiple' },
       });
       // Restart timer for the new turn (15 seconds again)
       get().startTurnTimeout();
@@ -1144,7 +1144,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     if (winCondition.type === 'fortune_limit') {
       const leader = richest();
       if (leader && computeNetWorth(leader, board) >= winCondition.amount) {
-        endGame(leader, `${leader.name} atteint ${formatCurrency(winCondition.amount)} et remporte la partie !`, '💰');
+        endGame(leader, `${leader.name} atteint ${formatCurrency(winCondition.amount)} et remporte la partie !`, 'cash-multiple');
         return;
       }
     }
@@ -1163,7 +1163,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
         turnPhase: 'IN_JAIL_DECISION',
         actionDeadline: null,
         turnCount: get().turnCount + 1,
-        lastEvent: { type: 'jail', message: `${nextPlayer.name} est en prison (Tour ${nextPlayer.jailTurns + 1}/3)`, emoji: '⛓️' },
+        lastEvent: { type: 'jail', message: `${nextPlayer.name} est en prison (Tour ${nextPlayer.jailTurns + 1}/3)`, icon: 'handcuffs' },
       });
     } else {
       set({ 
@@ -1174,7 +1174,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
         turnCount: get().turnCount + 1,
         lastEvent: null,
       });
-      addLog('🔄', `C'est au tour de ${nextPlayer.name}`, 'turn', { playerName: nextPlayer.name });
+      addLog('refresh', `C'est au tour de ${nextPlayer.name}`, 'turn', { playerName: nextPlayer.name });
     }
     // Start timeout for next player's turn
     get().startTurnTimeout();
@@ -1204,7 +1204,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     if (player.balance < 50) {
       // Pas assez d'argent — reste en prison
       set({
-        lastEvent: { type: 'jail', message: `${player.name} n'a pas 50 AR pour la caution !`, emoji: '💸' },
+        lastEvent: { type: 'jail', message: `${player.name} n'a pas 50 AR pour la caution !`, icon: 'cash-minus' },
       });
       broadcastIfHost(get);
       return;
@@ -1219,7 +1219,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     set({
       players: newPlayers,
       turnPhase: 'WAITING_FOR_DICE',
-      lastEvent: { type: 'jail', message: `${player.name} paie 50 AR de caution et sort de prison !`, emoji: '🔓' },
+      lastEvent: { type: 'jail', message: `${player.name} paie 50 AR de caution et sort de prison !`, icon: 'lock-open-variant' },
     });
     get().startTurnTimeout();
     broadcastIfHost(get);
@@ -1251,7 +1251,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     set({
       players: newPlayers,
       turnPhase: 'WAITING_FOR_DICE',
-      lastEvent: { type: 'jail', message: `${player.name} utilise sa carte et sort de prison !`, emoji: '🃏' },
+      lastEvent: { type: 'jail', message: `${player.name} utilise sa carte et sort de prison !`, icon: 'cards' },
     });
     get().startTurnTimeout();
     broadcastIfHost(get);
@@ -1289,10 +1289,10 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       const newPosition = (player.position + die1 + die2) % 40;
 
       // Passage par Départ
-      let event: GameEvent = { type: 'jail', message: `${player.name} fait un double ${die1}+${die2} et s'évade !`, emoji: '🔓' };
+      let event: GameEvent = { type: 'jail', message: `${player.name} fait un double ${die1}+${die2} et s'évade !`, icon: 'lock-open-variant' };
       if (newPosition < player.position) {
         player.balance += 200;
-        event = { type: 'go-bonus', message: `${player.name} s'évade et passe par Départ ! +200 AR`, emoji: '🏁' };
+        event = { type: 'go-bonus', message: `${player.name} s'évade et passe par Départ ! +200 AR`, icon: 'flag-checkered' };
       }
 
       player.position = newPosition;
@@ -1323,7 +1323,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
         player.jailTurns = 0;
         const newPosition = (player.position + die1 + die2) % 40;
 
-        let event: GameEvent = { type: 'jail', message: `${player.name} échoue 3 fois — sortie forcée ! -50 AR`, emoji: '💸' };
+        let event: GameEvent = { type: 'jail', message: `${player.name} échoue 3 fois — sortie forcée ! -50 AR`, icon: 'cash-minus' };
         if (newPosition < player.position) {
           player.balance += 200;
         }
@@ -1354,7 +1354,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
         rollCount,
           players: newPlayers,
           turnPhase: 'END_OF_TURN',
-          lastEvent: { type: 'jail', message: `${player.name} fait ${die1}+${die2}… pas de double. Reste en prison.`, emoji: '🔒' },
+          lastEvent: { type: 'jail', message: `${player.name} fait ${die1}+${die2}… pas de double. Reste en prison.`, icon: 'lock' },
         });
         broadcastIfHost(get);
       }
@@ -1375,7 +1375,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       ? 'Un échange est déjà en cours'
       : validateTrade(offer, get().players, get().board);
     if (error) {
-      set({ lastEvent: { type: 'error', message: `Échange impossible : ${error}`, emoji: '⚠️' } });
+      set({ lastEvent: { type: 'error', message: `Échange impossible : ${error}`, icon: 'alert' } });
       broadcastIfHost(get);
       return;
     }
@@ -1400,7 +1400,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     if (!accept) {
       set({ 
         activeTradeOffer: null,
-        lastEvent: { type: 'info', message: `L'échange a été refusé.`, emoji: '❌' }
+        lastEvent: { type: 'info', message: `L'échange a été refusé.`, icon: 'close' }
       });
       broadcastIfHost(get);
       return;
@@ -1410,7 +1410,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     // La situation a pu changer depuis la proposition.
     const error = validateTrade(activeTradeOffer, players, board);
     if (error) {
-      set({ activeTradeOffer: null, lastEvent: { type: 'error', message: `Échange annulé : ${error}`, emoji: '⚠️' } });
+      set({ activeTradeOffer: null, lastEvent: { type: 'error', message: `Échange annulé : ${error}`, icon: 'alert' } });
       broadcastIfHost(get);
       return;
     }
@@ -1431,7 +1431,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       players: newPlayers,
       board: newBoard,
       activeTradeOffer: null,
-      lastEvent: { type: 'info', message: `${newPlayers[fromIdx].name} et ${newPlayers[toIdx].name} ont conclu un échange !`, emoji: '🤝' }
+      lastEvent: { type: 'info', message: `${newPlayers[fromIdx].name} et ${newPlayers[toIdx].name} ont conclu un échange !`, icon: 'handshake' }
     });
     closeDebtIfPaid();
     broadcastIfHost(get);
@@ -1515,7 +1515,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       // Un seul joueur reste, ou plus aucun joueur humain
       set({ players: newPlayers, board: newBoard });
       const winner = richest();
-      endGame(winner, `${winner?.name || '?'} remporte la partie !`, '👑');
+      endGame(winner, `${winner?.name || '?'} remporte la partie !`, 'crown');
     } else {
       // Le jeu continue — afficher la notification de faillite
       const creditorName = creditorId 
@@ -1528,7 +1528,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
         lastEvent: { 
           type: 'bankruptcy', 
           message: `${bankruptName} fait faillite ! Ses propriétés vont à ${creditorName}.`,
-          emoji: '💀'
+          icon: 'skull'
         },
       });
       
@@ -1557,7 +1557,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     set({
       players: players.map(p => (p.id === player.id ? { ...p, balance: result.balance } : p)),
       board: result.board,
-      lastEvent: { type: 'sell', message: `${player.name} vend ou hypothèque pour payer sa dette`, emoji: '🏦' },
+      lastEvent: { type: 'sell', message: `${player.name} vend ou hypothèque pour payer sa dette`, icon: 'bank' },
     });
     if (result.balance < 0) {
       get().handleBankruptcy(player.id, null);
@@ -1595,7 +1595,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     // Check if player has 3 consecutive timeouts
     if (newPlayers[playerIndex].consecutiveTimeouts >= 3) {
       set({ players: newPlayers });
-      addLog('⏰', `${currentPlayer.name} éliminé pour inactivité`, 'bankrupt');
+      addLog('alarm', `${currentPlayer.name} éliminé pour inactivité`, 'bankrupt');
       get().handleBankruptcy(currentPlayer.id, null);
       return;
     }

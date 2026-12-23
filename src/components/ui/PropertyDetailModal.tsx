@@ -233,9 +233,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalContent: {
-    backgroundColor: '#FFF', // Classic Monopoly card style (white body)
+    backgroundColor: COLORS.paper,
     borderRadius: 16,
-    width: '80%',
+    width: '84%',
+    maxWidth: 380,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
@@ -248,11 +249,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     alignItems: 'center',
     borderBottomWidth: 2,
-    borderBottomColor: '#222',
+    borderBottomColor: COLORS.ink,
   },
   cardTitle: {
-    color: '#FFF',
-    fontFamily: 'Inter_900Black',
+    color: COLORS.white,
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 22,
     textAlign: 'center',
     textTransform: 'uppercase',
@@ -262,7 +263,7 @@ const styles = StyleSheet.create({
   },
   cardBody: {
     padding: 20,
-    backgroundColor: '#F9F9F9',
+    backgroundColor: COLORS.paper,
   },
   ownerBox: {
     marginBottom: 16,
@@ -271,13 +272,13 @@ const styles = StyleSheet.create({
   ownerLabel: {
     fontFamily: 'Inter_700Bold',
     fontSize: 12,
-    color: '#888',
+    color: '#7A5C48',
     marginBottom: 4,
   },
   ownerName: {
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 18,
-    color: '#222',
+    color: COLORS.ink,
   },
   ownerNone: {
     color: '#1FB25A', // Green for free
@@ -287,18 +288,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#DDD',
+    borderBottomColor: '#E2CFA6',
   },
   priceLabel: {
     fontFamily: 'Inter_700Bold',
     fontSize: 12,
-    color: '#888',
+    color: '#7A5C48',
     marginBottom: 4,
   },
   priceValue: {
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 20,
-    color: '#222',
+    color: COLORS.ink,
   },
   detailsContainer: {
     gap: 8,
@@ -306,7 +307,7 @@ const styles = StyleSheet.create({
   rentRow: {
     fontFamily: 'Inter_400Regular',
     fontSize: 15,
-    color: '#333',
+    color: COLORS.ink,
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
@@ -316,20 +317,20 @@ const styles = StyleSheet.create({
   infoText: {
     fontFamily: 'Inter_400Regular',
     fontSize: 13,
-    color: '#666',
+    color: '#6B4A38',
     lineHeight: 18,
     marginTop: 8,
     textAlign: 'center',
   },
   boldText: {
     fontFamily: 'Inter_700Bold',
-    color: '#333',
+    color: COLORS.ink,
   },
   currentRentBox: {
     marginTop: 20,
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#DDD',
+    borderTopColor: '#E2CFA6',
     alignItems: 'center',
   },
   currentRentLabel: {
@@ -339,7 +340,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   currentRentValue: {
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 22,
     color: '#E10214',
   },
@@ -347,26 +348,26 @@ const styles = StyleSheet.create({
     marginTop: 20,
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#DDD',
+    borderTopColor: '#E2CFA6',
     alignItems: 'center',
   },
   mortgagedText: {
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     fontSize: 20,
-    color: '#888',
+    color: '#7A5C48',
   },
   mortgagedSubtext: {
     fontFamily: 'Inter_400Regular',
     fontSize: 12,
-    color: '#888',
+    color: '#7A5C48',
   },
   closeButton: {
-    backgroundColor: '#222',
+    backgroundColor: COLORS.surface,
     paddingVertical: 16,
     alignItems: 'center',
   },
   closeButtonText: {
-    color: '#FFF',
+    color: COLORS.white,
     fontFamily: 'Inter_700Bold',
     fontSize: 16,
     textTransform: 'uppercase',
@@ -375,12 +376,12 @@ const styles = StyleSheet.create({
     marginTop: 20,
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#DDD',
+    borderTopColor: '#E2CFA6',
   },
   actionWarning: {
     fontFamily: 'Inter_400Regular',
     fontSize: 12,
-    color: '#888',
+    color: '#7A5C48',
     textAlign: 'center',
     marginBottom: 8,
   },
@@ -398,20 +399,20 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   actionBtnBuild: {
-    backgroundColor: '#1FB25A',
+    backgroundColor: COLORS.madaGreen,
   },
   actionBtnSell: {
-    backgroundColor: '#E10214',
+    backgroundColor: '#B3261E',
   },
   actionBtnMortgage: {
-    backgroundColor: '#333',
+    backgroundColor: COLORS.surfaceAlt,
   },
   actionBtnUnmortgage: {
-    backgroundColor: '#4A90E2',
+    backgroundColor: '#1F6FA8',
   },
   actionBtnText: {
     fontFamily: 'Inter_700Bold',
-    color: '#FFF',
+    color: COLORS.white,
     fontSize: 14,
   },
   actionBtnPrice: {

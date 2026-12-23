@@ -1,5 +1,6 @@
+import { Icon } from './Icon';
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { DimensionValue, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -23,7 +24,7 @@ const EVENT_BG: Record<string, string> = {
   'info': 'rgba(29, 95, 145, 0.97)',
   'bankruptcy': 'rgba(120, 10, 10, 0.95)',
   'victory': 'rgba(176, 125, 0, 0.97)',
-  'monopoly': 'rgba(124, 58, 237, 0.97)',
+  'monopoly': 'rgba(150, 48, 26, 0.98)',
   'error': 'rgba(185, 28, 28, 0.97)',
   'build': 'rgba(18, 138, 67, 0.97)',
 };
@@ -35,7 +36,7 @@ const TOAST_DURATION = 2500; // Auto-dismiss after 2.5s
  * Reads lastEvent from the store and displays it briefly.
  * Automatically hides after TOAST_DURATION ms.
  */
-export const EventToast = () => {
+export const EventToast = ({ top }: { top: DimensionValue }) => {
   const lastEvent = useGameStore((s) => s.lastEvent);
   const clearEvent = useGameStore((s) => s.clearEvent);
 
@@ -75,9 +76,9 @@ export const EventToast = () => {
   const bgColor = EVENT_BG[lastEvent.type] || EVENT_BG.info;
 
   return (
-    <Animated.View style={[styles.container, animatedStyle]}>
+    <Animated.View style={[styles.container, { top }, animatedStyle]}>
       <View style={[styles.toast, { backgroundColor: bgColor }]}>
-        <Text style={styles.emoji}>{lastEvent.emoji}</Text>
+        <Icon name={lastEvent.icon} style={styles.icon} />
         <Text style={styles.message} numberOfLines={2}>
           {lastEvent.message}
         </Text>
@@ -89,7 +90,6 @@ export const EventToast = () => {
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    top: 70,
     left: 20,
     right: 20,
     alignItems: 'center',
@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.15)',
   },
-  emoji: {
+  icon: {
     fontSize: 22,
   },
   message: {

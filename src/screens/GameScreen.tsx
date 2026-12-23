@@ -1,327 +1,266 @@
-import React, { useEffect, useCallback, useState } from 'react';
-import { StyleSheet, View, Text, Dimensions, Platform, TouchableOpacity } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
-  withSpring,
+  useFrameCallback,
   runOnJS,
+  SharedValue,
 } from 'react-native-reanimated';
 import { useGameStore } from '../store/useGameStore';
-import { BOARD_SIZE, SCREEN_WIDTH, getTileCenter } from '../utils/mathHelpers';
+import { BOARD_SIZE } from '../utils/mathHelpers';
 import { NetworkManager } from '../network/NetworkManager';
 import { handleGamePacket } from '../network/gameMessages';
 
 import { BoardLayer } from '../components/board/BoardLayer';
 import { TokenLayer } from '../components/board/TokenLayer';
 import { HUDLayer } from '../components/ui/HUDLayer';
+import { Icon } from '../components/ui/Icon';
 import { useBotLogic } from '../hooks/useBotLogic';
+import { useGameLayout } from '../hooks/useGameLayout';
 import { useGameSounds } from '../hooks/useGameSounds';
 import { useGameHaptics } from '../hooks/useGameHaptics';
 import { usePauseInBackground } from '../hooks/useSoloPause';
-import { CameraController } from '../utils/CameraController';
+import { cameraFocus } from '../utils/camera';
+import { COLORS } from '../styles/theme';
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
-
-// Camera animation configuration
-const SPRING_CONFIG = { damping: 18, stiffness: 90, mass: 1 };
-
-// HUD bar heights (approximate) — used to offset camera center
-const TOP_BAR_HEIGHT = Platform.OS === 'ios' ? 100 : 80;
-// Barre du bas + cartes joueurs + dés
-const BOTTOM_HUD_HEIGHT = Platform.OS === 'ios' ? 285 : 265;
-
-// The "visible" center of the play area (between the HUD zones)
-const VISIBLE_CENTER_Y = TOP_BAR_HEIGHT + (SCREEN_HEIGHT - TOP_BAR_HEIGHT - BOTTOM_HUD_HEIGHT) / 2;
-
-// Extra decorative padding around the board (table surface)
-const TABLE_PADDING = SCREEN_WIDTH;
+const HALF_BOARD = BOARD_SIZE / 2;
+/** Table visible autour du plateau. */
+const TABLE_PADDING = BOARD_SIZE * 0.45;
 const TOTAL_SIZE = BOARD_SIZE + TABLE_PADDING * 2;
+const MAX_ZOOM = 1.7;
+/** Part du chemin centre → pion parcourue par la caméra : montre moins de table au bord. */
+const LEAN_X = 0.88;
+const LEAN_Y = 0.7;
 
-// Translation qui place le centre du plateau au centre de la zone visible.
-// L'échelle s'applique autour de ce même centre.
-const HOME_X = SCREEN_WIDTH / 2 - TOTAL_SIZE / 2;
-const HOME_Y = VISIBLE_CENTER_Y - TOTAL_SIZE / 2;
+// Réactivité de la caméra (ressort amorti, sans rebond)
+const OMEGA_MOVE = 13;  // pendant le déplacement d'un pion
+const OMEGA_CUT = 6;    // passage d'un joueur à l'autre
 
-/** Zoom qui fait tenir tout le plateau dans la zone visible. */
-const FIT_SCALE =
-  Math.min(SCREEN_WIDTH, SCREEN_HEIGHT - TOP_BAR_HEIGHT - BOTTOM_HUD_HEIGHT) * 0.96 / BOARD_SIZE;
-const MAX_SCALE = 1.6;
+/** Ce que fait la caméra. */
+const OVERVIEW = 0;  // tout le plateau, immobile
+const FOLLOW = 1;    // suit le pion actif
+const FREE = 2;      // déplacée à la main
 
-/** La caméra vise entre le pion et le centre, pour montrer le plateau plutôt que la table. */
-const LOOK_AT = 0.76;
+/** Avance `value` vers `target` comme un ressort amorti. */
+const spring = (value: SharedValue<number>, velocity: SharedValue<number>, target: number, omega: number, dt: number) => {
+  'worklet';
+  const gap = target - value.value;
+  if (Math.abs(gap) < 0.0005 && Math.abs(velocity.value) < 0.001) return;
+  velocity.value += (omega * omega * gap - 2 * omega * velocity.value) * dt;
+  value.value += velocity.value * dt;
+};
 
 export const GameScreen = () => {
-  // ── Zustand selectors (only what GameScreen needs) ──
   const turnPhase = useGameStore((s) => s.turnPhase);
-  const players = useGameStore((s) => s.players);
   const currentPlayerIndex = useGameStore((s) => s.currentPlayerIndex);
-  const networkRole = useGameStore((s) => s.networkRole);
-  const isSpectator = networkRole === 'spectator';
+  const isSpectator = useGameStore((s) => s.networkRole) === 'spectator';
 
-  // ── Bot AI: all auto-play logic is handled by this hook ──
   useBotLogic();
-
-  // ── Sound effects: reacts to game state changes (dice, rent, jail, depart) ──
   useGameSounds();
   useGameHaptics();
   usePauseInBackground();
 
-  // ── Network message handler for all game messages ──
   useEffect(() => {
     NetworkManager.onMessage(handleGamePacket);
   }, []);
 
-  // ─────────────────────────────────────────────────
-  // CAMÉRA DYNAMIQUE : Shared values for board translation
-  // ─────────────────────────────────────────────────
-  const translateX = useSharedValue(HOME_X);
-  const translateY = useSharedValue(HOME_Y);
-  const scale = useSharedValue(1);
-  // Saved values for gesture continuity
+  // ── Caméra ──
+  const { view, isWide } = useGameLayout();
+  const fitZoom = (Math.min(view.width, view.height) * 0.94) / (BOARD_SIZE + 24);
+  const defaultMode = isWide ? OVERVIEW : FOLLOW;
+
+  const mode = useSharedValue(defaultMode);
+  const followZoom = useSharedValue(1); // zoom choisi par le joueur pour le suivi
+  // Point du plateau au centre de la vue, et zoom
+  const camX = useSharedValue(HALF_BOARD);
+  const camY = useSharedValue(HALF_BOARD);
+  const zoom = useSharedValue(fitZoom);
+  const velX = useSharedValue(0);
+  const velY = useSharedValue(0);
+  const velZoom = useSharedValue(0);
+  const omega = useSharedValue(OMEGA_CUT);
   const savedX = useSharedValue(0);
   const savedY = useSharedValue(0);
-  const savedScale = useSharedValue(1);
-  const [isOverview, setIsOverview] = useState(false);
+  const savedZoom = useSharedValue(1);
+  const [isOverview, setIsOverview] = useState(isWide);
 
-  /** Smoothly center the camera on a given board position index. */
-  const centerOnPosition = useCallback((position: number) => {
-    // Vue d'ensemble : tout est déjà visible, la caméra ne bouge pas
-    if (scale.value < FIT_SCALE * 1.15) return;
-    const center = getTileCenter(position);
-    const zoom = scale.value * LOOK_AT;
-    translateX.value = withSpring(HOME_X - (center.x - BOARD_SIZE / 2) * zoom, SPRING_CONFIG);
-    translateY.value = withSpring(HOME_Y - (center.y - BOARD_SIZE / 2) * zoom, SPRING_CONFIG);
-  }, []);
+  useFrameCallback(({ timeSincePreviousFrame }) => {
+    if (mode.value === FREE) return;
+    const dt = Math.min(0.033, (timeSincePreviousFrame ?? 16) / 1000);
+    const follow = mode.value === FOLLOW ? 1 : 0;
+    spring(camX, velX, HALF_BOARD + (cameraFocus.x.value - HALF_BOARD) * LEAN_X * follow, omega.value, dt);
+    spring(camY, velY, HALF_BOARD + (cameraFocus.y.value - HALF_BOARD) * LEAN_Y * follow, omega.value, dt);
+    spring(zoom, velZoom, mode.value === FOLLOW ? followZoom.value : fitZoom, OMEGA_CUT, dt);
+  });
 
-  const toggleOverview = () => {
-    const next = !isOverview;
-    setIsOverview(next);
-    if (next) {
-      scale.value = withSpring(FIT_SCALE, SPRING_CONFIG);
-      translateX.value = withSpring(HOME_X, SPRING_CONFIG);
-      translateY.value = withSpring(HOME_Y, SPRING_CONFIG);
-      return;
-    }
-    const center = getTileCenter(players[currentPlayerIndex]?.position ?? 0);
-    scale.value = withSpring(1, SPRING_CONFIG);
-    translateX.value = withSpring(HOME_X - (center.x - BOARD_SIZE / 2) * LOOK_AT, SPRING_CONFIG);
-    translateY.value = withSpring(HOME_Y - (center.y - BOARD_SIZE / 2) * LOOK_AT, SPRING_CONFIG);
+  const setMode = (next: number) => {
+    mode.value = next;
+    setIsOverview(next === OVERVIEW);
   };
 
-  // Glisser pour explorer. Le plateau ne peut pas sortir de l'écran.
-  const panGesture = Gesture.Pan()
-    .minDistance(8)
-    .onStart(() => {
-      'worklet';
-      savedX.value = translateX.value;
-      savedY.value = translateY.value;
-    })
-    .onUpdate((e) => {
-      'worklet';
-      const limit = (BOARD_SIZE / 2) * scale.value;
-      translateX.value = Math.min(HOME_X + limit, Math.max(HOME_X - limit, savedX.value + e.translationX));
-      translateY.value = Math.min(HOME_Y + limit, Math.max(HOME_Y - limit, savedY.value + e.translationY));
-    });
+  const toggleOverview = () => {
+    followZoom.value = 1;
+    setMode(isOverview ? FOLLOW : OVERVIEW);
+  };
 
-  // Pincer pour zoomer autour du point regardé
-  const pinchGesture = Gesture.Pinch()
-    .onStart(() => {
-      'worklet';
-      savedScale.value = scale.value;
-    })
-    .onUpdate((e) => {
-      'worklet';
-      const next = Math.min(MAX_SCALE, Math.max(FIT_SCALE, savedScale.value * e.scale));
-      const ratio = next / scale.value;
-      translateX.value = HOME_X + (translateX.value - HOME_X) * ratio;
-      translateY.value = HOME_Y + (translateY.value - HOME_Y) * ratio;
-      scale.value = next;
-    })
-    .onEnd(() => {
-      'worklet';
-      runOnJS(setIsOverview)(scale.value < FIT_SCALE * 1.15);
-    });
-  const boardGesture = Gesture.Simultaneous(panGesture, pinchGesture);
-
-  /**
-   * Animated style applied to the board container.
-   * Uses translateX/Y for GPU-accelerated rendering (no layout recalc).
-   */
-  const boardAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: translateX.value },
-      { translateY: translateY.value },
-      { scale: scale.value },
-    ],
-  }));
-
-  // ── Register camera pan callback for TokenLayer to drive during animation ──
+  // Une exploration à la main s'arrête dès que le jeu avance
   useEffect(() => {
-    CameraController.register(centerOnPosition);
-    return () => CameraController.unregister();
-  }, [centerOnPosition]);
-
-  // ── Center camera on DÉPART when GameScreen mounts ──
+    omega.value = turnPhase === 'ANIMATING_MOVEMENT' ? OMEGA_MOVE : OMEGA_CUT;
+    if (mode.value === FREE && turnPhase === 'ANIMATING_MOVEMENT') mode.value = FOLLOW;
+  }, [turnPhase]);
   useEffect(() => {
-    centerOnPosition(0);
-  }, []);
+    if (mode.value === FREE) mode.value = FOLLOW;
+  }, [currentPlayerIndex]);
 
-  // ── Camera follow: center on active player during ALL active phases ──
+  const release = () => {
+    'worklet';
+    mode.value = FREE;
+    velX.value = 0;
+    velY.value = 0;
+    velZoom.value = 0;
+  };
+
+  const boardGesture = useMemo(() => {
+    const clampZoom = (z: number) => {
+      'worklet';
+      return Math.min(MAX_ZOOM, Math.max(fitZoom, z));
+    };
+    const settleZoom = () => {
+      'worklet';
+      const wide = zoom.value < fitZoom * 1.1;
+      if (wide) mode.value = OVERVIEW;
+      else followZoom.value = zoom.value;
+      runOnJS(setIsOverview)(wide);
+    };
+    const pan = Gesture.Pan()
+      .minDistance(8)
+      .onStart(() => {
+        'worklet';
+        if (mode.value === OVERVIEW) return;
+        release();
+        savedX.value = camX.value;
+        savedY.value = camY.value;
+      })
+      .onUpdate((e) => {
+        'worklet';
+        if (mode.value !== FREE) return;
+        camX.value = Math.min(BOARD_SIZE, Math.max(0, savedX.value - e.translationX / zoom.value));
+        camY.value = Math.min(BOARD_SIZE, Math.max(0, savedY.value - e.translationY / zoom.value));
+      });
+    const pinch = Gesture.Pinch()
+      .onStart(() => {
+        'worklet';
+        release();
+        savedZoom.value = zoom.value;
+      })
+      .onUpdate((e) => {
+        'worklet';
+        zoom.value = clampZoom(savedZoom.value * e.scale);
+      })
+      .onEnd(settleZoom);
+    return Gesture.Simultaneous(pan, pinch);
+  }, [fitZoom]);
+
+  // Molette de la souris
+  const containerRef = useRef<View>(null);
   useEffect(() => {
-    if (players.length === 0) return;
-    const currentPlayer = players[currentPlayerIndex];
-    // Follow the player on every phase change except during movement animation
-    // (TokenLayer handles camera during ANIMATING_MOVEMENT via CameraController)
-    if (turnPhase !== 'ANIMATING_MOVEMENT') {
-      centerOnPosition(currentPlayer.position);
-    }
-  }, [turnPhase, currentPlayerIndex, players.length]);
-
-  // Generate diamond pattern positions for the table surface
-  const diamonds = React.useMemo(() => {
-    const result = [];
-    // Motif discret : 7×7 suffit et évite ~150 vues sous le plateau
-    const rows = 7;
-    const cols = 7;
-    const sX = TOTAL_SIZE / cols;
-    const sY = TOTAL_SIZE / rows;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        result.push({
-          key: `${r}-${c}`,
-          left: c * sX + (r % 2 === 0 ? sX / 2 : 0),
-          top: r * sY,
-        });
+    if (Platform.OS !== 'web') return;
+    const node = containerRef.current as unknown as HTMLElement;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const next = Math.min(MAX_ZOOM, Math.max(fitZoom, zoom.value * Math.exp(-e.deltaY * 0.0012)));
+      const wide = next < fitZoom * 1.03;
+      if (wide) mode.value = OVERVIEW;
+      else {
+        release();
+        // Garde sous le curseur le point visé
+        const dx = e.clientX - node.getBoundingClientRect().left - view.centerX;
+        const dy = e.clientY - node.getBoundingClientRect().top - view.centerY;
+        camX.value += dx / zoom.value - dx / next;
+        camY.value += dy / zoom.value - dy / next;
+        zoom.value = next;
+        followZoom.value = next;
       }
-    }
-    return result;
-  }, []);
+      setIsOverview(wide);
+    };
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onWheel);
+  }, [fitZoom, view.centerX, view.centerY]);
+
+  const boardStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: view.centerX - TOTAL_SIZE / 2 - (camX.value - HALF_BOARD) * zoom.value },
+      { translateY: view.centerY - TOTAL_SIZE / 2 - (camY.value - HALF_BOARD) * zoom.value },
+      { scale: zoom.value },
+    ],
+  }), [view.centerX, view.centerY]);
 
   return (
-    <View style={styles.container}>
-      {/* Layer 1: Pannable & animated board container (includes table surface) */}
+    <View style={styles.container} ref={containerRef}>
       <GestureDetector gesture={boardGesture}>
-        <Animated.View style={[styles.boardWrapper, boardAnimatedStyle]}>
-          {/* Decorative table surface — Sandy terrain */}
-          <View style={styles.tableSurface}>
-            {/* Diamond motifs */}
-            {diamonds.map(d => (
-              <View
-                key={d.key}
-                style={[styles.diamond, { left: d.left, top: d.top }]}
-              />
-            ))}
-
-            {/* Ocean strips — edges */}
-            <View style={[styles.oceanStrip, styles.oceanTop]} />
-            <View style={[styles.oceanStrip, styles.oceanLeft]} />
-
-            {/* River curves flowing across the sand */}
-            <View style={[styles.river, { top: '30%', left: '10%', width: '35%', transform: [{ rotate: '15deg' }] }]} />
-            <View style={[styles.river, { top: '32%', left: '25%', width: '25%', transform: [{ rotate: '-10deg' }] }]} />
-            <View style={[styles.river, { top: '60%', right: '5%', width: '40%', transform: [{ rotate: '-20deg' }] }]} />
-            <View style={[styles.river, { top: '62%', right: '15%', width: '30%', transform: [{ rotate: '5deg' }] }]} />
-            <View style={[styles.riverWide, { bottom: '20%', left: '20%', width: '50%', transform: [{ rotate: '12deg' }] }]} />
-
-            {/* Subtle watermarks */}
-            <Text style={[styles.tableWatermark, { top: TABLE_PADDING / 3, left: TABLE_PADDING / 4 }]}>MADAPOLY</Text>
-            <Text style={[styles.tableWatermark, { bottom: TABLE_PADDING / 3, right: TABLE_PADDING / 4 }]}>MADAPOLY</Text>
-          </View>
-
-          {/* The actual board, offset by TABLE_PADDING */}
-          <View style={styles.boardInner}>
-            <BoardLayer />
-            <TokenLayer />
-          </View>
-        </Animated.View>
+        <View style={StyleSheet.absoluteFill} collapsable={false}>
+          <Animated.View style={[styles.boardWrapper, boardStyle]}>
+            <TableMotif />
+            <View style={styles.boardInner}>
+              <BoardLayer />
+              <TokenLayer />
+            </View>
+          </Animated.View>
+        </View>
       </GestureDetector>
 
-      <TouchableOpacity
-        style={styles.overviewButton}
-        onPress={toggleOverview}
-        activeOpacity={0.8}
-        accessibilityRole="button"
-        accessibilityLabel={isOverview ? 'Suivre le pion' : 'Voir tout le plateau'}
-      >
-        <Text style={styles.overviewIcon}>{isOverview ? '🔍' : '🗺️'}</Text>
-      </TouchableOpacity>
-
-      {/* Layer 2: Fixed HUD overlay (passes through touches to board) */}
-      {!isSpectator && <HUDLayer />}
-
-      {/* Layer 3: Spectator banner */}
-      {isSpectator && (
-        <View style={styles.spectatorBanner}>
-          <Text style={styles.spectatorBannerText}>👁  Mode spectateur</Text>
-        </View>
+      {isSpectator ? (
+        <>
+          <View style={styles.spectatorBanner}>
+            <Icon name="eye" size={18} color={COLORS.gold} />
+            <Text style={styles.spectatorBannerText}>Mode spectateur</Text>
+          </View>
+          <TouchableOpacity style={styles.overviewButton} onPress={toggleOverview} activeOpacity={0.8} accessibilityRole="button">
+            <Icon name={isOverview ? 'magnify-plus' : 'map'} size={22} />
+          </TouchableOpacity>
+        </>
+      ) : (
+        <HUDLayer isOverview={isOverview} onToggleOverview={toggleOverview} />
       )}
     </View>
   );
 };
 
+/** Losanges emboîtés gravés dans la table, comme sur les boiseries zafimaniry. */
+const TableMotif = React.memo(() => {
+  const cells = 6;
+  const step = TOTAL_SIZE / cells;
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      {Array.from({ length: cells * cells }, (_, i) => (
+        <View
+          key={i}
+          style={[styles.motif, {
+            left: (i % cells) * step + step * 0.2,
+            top: Math.floor(i / cells) * step + step * 0.2,
+            width: step * 0.6,
+            height: step * 0.6,
+          }]}
+        >
+          <View style={styles.motifInner} />
+        </View>
+      ))}
+    </View>
+  );
+});
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#C2A97A',
+    backgroundColor: COLORS.table,
     overflow: 'hidden',
   },
   boardWrapper: {
     width: TOTAL_SIZE,
     height: TOTAL_SIZE,
     position: 'absolute',
-  },
-  tableSurface: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#D4C4A0', // Sandy beige
-  },
-  diamond: {
-    position: 'absolute',
-    width: 16,
-    height: 16,
-    backgroundColor: 'rgba(160, 130, 80, 0.08)',
-    transform: [{ rotate: '45deg' }],
-    borderRadius: 2,
-  },
-  oceanStrip: {
-    position: 'absolute',
-    backgroundColor: 'rgba(40, 120, 180, 0.12)',
-  },
-  oceanTop: {
-    top: 0,
-    left: 0,
-    right: 0,
-    height: TABLE_PADDING * 0.6,
-    borderBottomLeftRadius: 200,
-    borderBottomRightRadius: 80,
-  },
-  oceanLeft: {
-    top: 0,
-    left: 0,
-    bottom: 0,
-    width: TABLE_PADDING * 0.5,
-    borderTopRightRadius: 100,
-    borderBottomRightRadius: 200,
-  },
-  river: {
-    position: 'absolute',
-    height: 3,
-    backgroundColor: 'rgba(60, 140, 200, 0.15)',
-    borderRadius: 4,
-  },
-  riverWide: {
-    position: 'absolute',
-    height: 6,
-    backgroundColor: 'rgba(50, 130, 190, 0.12)',
-    borderRadius: 6,
-  },
-  tableWatermark: {
-    position: 'absolute',
-    fontSize: 48,
-    fontFamily: 'Inter_900Black',
-    color: 'rgba(160, 130, 80, 0.06)',
-    letterSpacing: 10,
-    transform: [{ rotate: '-30deg' }],
   },
   boardInner: {
     position: 'absolute',
@@ -330,35 +269,44 @@ const styles = StyleSheet.create({
     width: BOARD_SIZE,
     height: BOARD_SIZE,
   },
+  motif: {
+    position: 'absolute',
+    padding: '16%',
+    borderWidth: 5,
+    borderColor: COLORS.tableMotif,
+    transform: [{ rotate: '45deg' }],
+  },
+  motifInner: {
+    flex: 1,
+    borderWidth: 5,
+    borderColor: COLORS.tableMotif,
+  },
   overviewButton: {
     position: 'absolute',
-    top: TOP_BAR_HEIGHT + 10,
+    top: 60,
     right: 12,
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(18, 18, 18, 0.85)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
-    zIndex: 110,
-  },
-  overviewIcon: {
-    fontSize: 20,
+    backgroundColor: COLORS.surface,
   },
   spectatorBanner: {
     position: 'absolute',
     bottom: 24,
     alignSelf: 'center',
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.surface,
     borderRadius: 20,
     paddingHorizontal: 18,
-    paddingVertical: 8,
+    paddingVertical: 10,
   },
   spectatorBannerText: {
-    color: 'rgba(255,255,255,0.7)',
-    fontFamily: 'Inter_400Regular',
-    fontSize: 13,
+    color: COLORS.white,
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 14,
   },
 });

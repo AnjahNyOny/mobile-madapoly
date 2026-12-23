@@ -1,38 +1,57 @@
+/**
+ * Direction artistique « Terre rouge et lamba ».
+ *   - la table est en latérite, la terre rouge de Madagascar ;
+ *   - les panneaux sont en palissandre, un bois brun-rouge sombre ;
+ *   - l'action principale est jaune raphia, l'achat est vert ravinala ;
+ *   - la frise tissée (LambaBand) borde les panneaux principaux ;
+ *   - titres et montants : lettrage peint des enseignes (FONTS.display).
+ */
+export const FONTS = {
+  display: 'LilitaOne_400Regular',
+};
+
 export const COLORS = {
-  // ── Malagasy Flag ──
+  // ── Drapeau ──
   madaRed: '#D0021B',
-  madaGreen: '#007A3D',
+  madaGreen: '#1F8A4C',      // Vert ravinala
   madaWhite: '#FFFFFF',
 
-  // ── Palette principale ──
-  primary: '#7C3AED',        // Violet vif (accent principal)
-  primaryDark: '#5B21B6',    // Violet foncé
-  primaryGlow: '#7C3AED44',  // Violet transparent pour glow
+  // ── Accents d'action ──
+  primary: '#C4472B',        // Latérite vive
+  primaryDark: '#8F2F1B',
+  primaryGlow: '#C4472B44',
+  gold: '#F5B83D',           // Raphia
+  goldDark: '#B97A12',
+  ink: '#2B120C',            // Texte posé sur le raphia ou le papier
 
-  // ── Fond nuit (bleu-violet très sombre) ──
-  background: '#0D0D1A',     // Nuit profonde
-  backgroundAlt: '#12122A',  // Légèrement plus clair
-  surface: '#1A1A35',        // Surface card
-  surfaceAlt: '#21213F',     // Surface secondaire
-  surfaceBorder: '#2E2E5A',  // Bordure subtile
+  // ── Palissandre ──
+  background: '#1D0D0A',
+  backgroundAlt: '#28130F',
+  surface: '#341A14',
+  surfaceAlt: '#47261D',
+  surfaceBorder: '#6A3E2F',
+
+  // ── Table et papier ──
+  table: '#A5472A',
+  tableMotif: '#94401F',
+  paper: '#FBF3E0',
 
   // ── Texte ──
-  white: '#FFFFFF',
-  text: '#F0F0FF',
-  textSecondary: '#8888B8',
-  textMuted: '#55557A',
+  white: '#FFF8EA',
+  text: '#FFF4DC',
+  textSecondary: '#DDBFA1',
+  textMuted: '#B8967C',
 
-  // ── Accents ──
-  gold: '#F5C842',           // Or / jaune
-  success: '#22C55E',        // Vert succès
-  danger: '#EF4444',         // Rouge danger
-  warning: '#F59E0B',        // Orange warning
+  // ── États ──
+  success: '#5CC983',
+  danger: '#F0604D',
+  warning: '#F59E0B',
 
   // ── Legacy (rétrocompatibilité) ──
-  secondary: '#007A3D',
-  border: '#2E2E5A',
+  secondary: '#1F8A4C',
+  border: '#6A3E2F',
   boardBackground: '#F5F0E8',
-  accent: '#F5C842',
+  accent: '#F5B83D',
 };
 
 export const SPACING = {

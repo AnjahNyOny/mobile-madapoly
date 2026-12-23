@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import React, { useEffect } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Dimensions } from 'react-native';
 import Animated, {
@@ -20,9 +21,9 @@ const TIMER_SECONDS = 15;
 
 // Icons per property type
 const TYPE_LABELS: Record<string, { icon: string; label: string }> = {
-  property: { icon: '🏘️', label: 'Propriété' },
-  railroad: { icon: '🚂', label: 'Gare' },
-  utility: { icon: '⚡', label: 'Service Public' },
+  property: { icon: 'home-group', label: 'Propriété' },
+  railroad: { icon: 'train', label: 'Gare' },
+  utility: { icon: 'lightning-bolt', label: 'Service Public' },
 };
 
 /**
@@ -94,7 +95,7 @@ export const PropertyModal = () => {
   const rival = group && players.find(p =>
     p.id !== currentPlayer.id && group.every(id => id === space.id || board[id]?.ownerId === p.id));
 
-  const typeInfo = TYPE_LABELS[space.type] || { icon: '🏠', label: 'Propriété' };
+  const typeInfo = TYPE_LABELS[space.type] || { icon: 'home', label: 'Propriété' };
   const timeLeft = turnTimeRemaining !== null ? Math.ceil(turnTimeRemaining / 1000) : TIMER_SECONDS;
   const timerPercent = (timeLeft / TIMER_SECONDS) * 100;
   const timerColor = timeLeft <= 5 ? '#E10214' : timeLeft <= 10 ? '#EB8A13' : '#1FB25A';
@@ -118,7 +119,7 @@ export const PropertyModal = () => {
 
           {/* Type badge */}
           <View style={styles.typeBadge}>
-            <Text style={styles.typeBadgeIcon}>{typeInfo.icon}</Text>
+            <Icon name={typeInfo.icon} style={styles.typeBadgeIcon} />
             <Text style={styles.typeBadgeLabel}>{typeInfo.label}</Text>
           </View>
 
@@ -136,9 +137,9 @@ export const PropertyModal = () => {
             {group ? `   •   Groupe : ${ownedAfter}/${group.length}` : ''}
           </Text>
           {group && ownedAfter === group.length && (
-            <Text style={[styles.tip, styles.tipGood]}>🌟 Complète votre monopole !</Text>
+            <Text style={[styles.tip, styles.tipGood]}><Icon name="star" size={14} color={COLORS.gold} /> Complète votre monopole !</Text>
           )}
-          {rival && <Text style={[styles.tip, styles.tipWarn]}>⚠️ Il ne manque que ce terrain à {rival.name}</Text>}
+          {rival && <Text style={[styles.tip, styles.tipWarn]}><Icon name="alert" size={14} color="#FF9F6B" /> Il ne manque que ce terrain à {rival.name}</Text>}
 
           {/* Balance info */}
           <View style={styles.balanceRow}>
@@ -173,7 +174,7 @@ export const PropertyModal = () => {
               onPress={buyProperty}
               activeOpacity={0.85}
             >
-              <Text style={styles.buyButtonEmoji}>🏠</Text>
+              <Icon name="home" style={styles.buyButtonEmoji} />
               <Text style={styles.buyButtonText}>ACHETER</Text>
             </TouchableOpacity>
 
@@ -193,7 +194,7 @@ export const PropertyModal = () => {
 
 const styles = StyleSheet.create({
   rentHint: {
-    color: '#C9C9DA',
+    color: '#DDBFA1',
     fontSize: 13,
     fontFamily: 'Inter_400Regular',
     textAlign: 'center',
@@ -216,7 +217,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   card: {
-    backgroundColor: '#1A1A2E',
+    backgroundColor: '#341A14',
     borderRadius: 20,
     width: '100%',
     maxWidth: 380,
@@ -264,7 +265,7 @@ const styles = StyleSheet.create({
   propertyName: {
     color: COLORS.white,
     fontSize: 26,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     textAlign: 'center',
     marginTop: 12,
     paddingHorizontal: 20,
@@ -276,7 +277,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   priceLabel: {
-    color: 'rgba(255,255,255,0.4)',
+    color: 'rgba(255,240,215,0.62)',
     fontSize: 11,
     fontFamily: 'Inter_400Regular',
     textTransform: 'uppercase',
@@ -285,7 +286,7 @@ const styles = StyleSheet.create({
   priceValue: {
     color: COLORS.accent,
     fontSize: 34,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     marginTop: 2,
   },
 
@@ -309,7 +310,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.1)',
   },
   balanceLabel: {
-    color: 'rgba(255,255,255,0.4)',
+    color: 'rgba(255,240,215,0.62)',
     fontSize: 10,
     fontFamily: 'Inter_400Regular',
     textTransform: 'uppercase',
@@ -376,7 +377,7 @@ const styles = StyleSheet.create({
   buyButtonText: {
     color: COLORS.white,
     fontSize: 18,
-    fontFamily: 'Inter_900Black',
+    fontFamily: 'LilitaOne_400Regular',
     letterSpacing: 2,
   },
   skipButton: {
@@ -390,7 +391,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.1)',
   },
   skipButtonText: {
-    color: 'rgba(255,255,255,0.5)',
+    color: 'rgba(255,240,215,0.62)',
     fontSize: 16,
     fontFamily: 'Inter_700Bold',
     letterSpacing: 1,

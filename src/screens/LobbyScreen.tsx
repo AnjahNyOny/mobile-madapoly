@@ -2,73 +2,30 @@ import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, TextInput, SafeAreaView, ActivityIndicator, Clipboard, ScrollView, Platform, Animated, Easing, Image, LayoutAnimation } from 'react-native';
 import { COLORS, SPACING, BORDER_RADIUS } from '../styles/theme';
 import { NetworkManager } from '../network/NetworkManager';
-import { useGameStore, ConnectedClient } from '../store/useGameStore';
+import { handleHostRequest } from '../network/gameMessages';
+import { useGameStore, getNetworkSnapshot } from '../store/useGameStore';
 import { RELAY_URL, RELAY_HTTP_URL } from '../constants/config';
 import { saveSession, loadSession, clearSession, loadGameState, clearGameState, saveHostSecret, getHostSecret, removeHostSecret } from '../utils/sessionStorage';
 import { getRandomBotNames } from '../utils/botNames';
+import { TOKENS, TOKEN_IMAGES, pickBotTokens } from '../constants/tokens';
 import LogoLemur from '../../assets/images/logo-lemur.svg';
 
 type LobbyMode = 'select' | 'host' | 'client' | 'online_host' | 'online_client';
 
-const AVATARS = ['🎩', '🚗', '🐕', '🚢', '👟', '🛒', '🐴', '🚜'];
 
-const TOKENS: { id: string; label: string; image: any }[] = [
-  { id: 'lemur-madagascar', label: 'Lémur',       image: require('../../assets/images/tokens/lemur-madagascar.png') },
-  { id: 'cow',              label: 'Zébu',         image: require('../../assets/images/tokens/cow.png') },
-  { id: 'chameleon',        label: 'Caméléon',     image: require('../../assets/images/tokens/chameleon.png') },
-  { id: 'crocodile',        label: 'Crocodile',    image: require('../../assets/images/tokens/crocodile.png') },
-  { id: 'eagle',            label: 'Aigle',        image: require('../../assets/images/tokens/eagle.png') },
-  { id: 'lion',             label: 'Lion',         image: require('../../assets/images/tokens/lion.png') },
-  { id: 'turtle',           label: 'Tortue',       image: require('../../assets/images/tokens/turtle.png') },
-  { id: 'frog',             label: 'Grenouille',   image: require('../../assets/images/tokens/frog.png') },
-  { id: 'angler-fish',      label: 'Poisson',      image: require('../../assets/images/tokens/angler-fish.png') },
-  { id: 'anteater',         label: 'Fourmilier',   image: require('../../assets/images/tokens/anteater.png') },
-  { id: 'baboon',           label: 'Babouin',      image: require('../../assets/images/tokens/baboon.png') },
-  { id: 'bear',             label: 'Ours',         image: require('../../assets/images/tokens/bear.png') },
-  { id: 'beaver',           label: 'Castor',       image: require('../../assets/images/tokens/beaver.png') },
-  { id: 'bee',              label: 'Abeille',      image: require('../../assets/images/tokens/bee.png') },
-  { id: 'bison',            label: 'Bison',        image: require('../../assets/images/tokens/bison.png') },
-  { id: 'boar',             label: 'Sanglier',     image: require('../../assets/images/tokens/boar.png') },
-  { id: 'butterfly',        label: 'Papillon',     image: require('../../assets/images/tokens/butterfly.png') },
-  { id: 'capybara',         label: 'Capybara',     image: require('../../assets/images/tokens/capybara.png') },
-  { id: 'cat',              label: 'Chat',         image: require('../../assets/images/tokens/cat.png') },
-  { id: 'chimpanzee',       label: 'Chimpanzé',    image: require('../../assets/images/tokens/chimpanzee.png') },
-  { id: 'crab',             label: 'Crabe',        image: require('../../assets/images/tokens/crab.png') },
-  { id: 'deer',             label: 'Cerf',         image: require('../../assets/images/tokens/deer.png') },
-  { id: 'dolphin',          label: 'Dauphin',      image: require('../../assets/images/tokens/dolphin.png') },
-  { id: 'dove',             label: 'Colombe',      image: require('../../assets/images/tokens/dove.png') },
-  { id: 'elephant',         label: 'Éléphant',     image: require('../../assets/images/tokens/elephant.png') },
-  { id: 'fennec',           label: 'Fennec',       image: require('../../assets/images/tokens/fennec.png') },
-  { id: 'fox',              label: 'Renard',       image: require('../../assets/images/tokens/fox.png') },
-  { id: 'goat',             label: 'Chèvre',       image: require('../../assets/images/tokens/goat.png') },
-  { id: 'goldfish',         label: 'Poisson rouge',image: require('../../assets/images/tokens/goldfish.png') },
-  { id: 'guinea-pig',       label: 'Cochon d\'inde',image: require('../../assets/images/tokens/guinea-pig.png') },
-  { id: 'hedgehog',         label: 'Hérisson',     image: require('../../assets/images/tokens/hedgehog.png') },
-  { id: 'hippopotamus',     label: 'Hippo',        image: require('../../assets/images/tokens/hippopotamus.png') },
-  { id: 'horse',            label: 'Cheval',       image: require('../../assets/images/tokens/horse.png') },
-  { id: 'hyena',            label: 'Hyène',        image: require('../../assets/images/tokens/hyena.png') },
-  { id: 'kangaroo',         label: 'Kangourou',    image: require('../../assets/images/tokens/kangaroo.png') },
-  { id: 'koala',            label: 'Koala',        image: require('../../assets/images/tokens/koala.png') },
-  { id: 'llama',            label: 'Lama',         image: require('../../assets/images/tokens/llama.png') },
-  { id: 'mouse',            label: 'Souris',       image: require('../../assets/images/tokens/mouse.png') },
-  { id: 'owl',              label: 'Hibou',        image: require('../../assets/images/tokens/owl.png') },
-  { id: 'panda-bear-panda', label: 'Panda',        image: require('../../assets/images/tokens/panda-bear-panda.png') },
-  { id: 'penguin-bird',     label: 'Pingouin',     image: require('../../assets/images/tokens/penguin-bird.png') },
-  { id: 'pig',              label: 'Cochon',       image: require('../../assets/images/tokens/pig.png') },
-  { id: 'rabbit',           label: 'Lapin',        image: require('../../assets/images/tokens/rabbit.png') },
-  { id: 'raccoon',          label: 'Raton laveur', image: require('../../assets/images/tokens/raccoon.png') },
-  { id: 'shark',            label: 'Requin',       image: require('../../assets/images/tokens/shark.png') },
-  { id: 'sheep',            label: 'Mouton',       image: require('../../assets/images/tokens/sheep.png') },
-  { id: 'sloth',            label: 'Paresseux',    image: require('../../assets/images/tokens/sloth.png') },
-  { id: 'snake',            label: 'Serpent',      image: require('../../assets/images/tokens/snake.png') },
-  { id: 'spider',           label: 'Araignée',     image: require('../../assets/images/tokens/spider.png') },
-  { id: 'squirrel',         label: 'Écureuil',     image: require('../../assets/images/tokens/squirrel.png') },
-  { id: 'tiger',            label: 'Tigre',        image: require('../../assets/images/tokens/tiger.png') },
-  { id: 'wolf',             label: 'Loup',         image: require('../../assets/images/tokens/wolf.png') },
-];
+
+/** Après une partie en réseau, le lobby se rouvre sur la room encore active. */
+const initialMode = (): LobbyMode => {
+  const { networkRole, localPlayerId } = useGameStore.getState();
+  if (!localPlayerId) return 'select';
+  const online = !!NetworkManager.getRoomCode();
+  if (networkRole === 'host') return online ? 'online_host' : 'host';
+  if (networkRole === 'client') return online ? 'online_client' : 'client';
+  return 'select';
+};
 
 export const LobbyScreen = () => {
-  const [mode, setMode] = useState<LobbyMode>('select');
+  const [mode, setMode] = useState<LobbyMode>(initialMode);
   const [tokenExpanded, setTokenExpanded] = useState(false);
   const [expandedMode, setExpandedMode] = useState<'solo' | 'lan' | 'online' | null>('solo');
 
@@ -86,8 +43,8 @@ export const LobbyScreen = () => {
   const [connectionError, setConnectionError] = useState('');
   const [botCount, setBotCount] = useState(3); // Default: 3 bots for solo, adjusts for network
   // Online mode state
-  const [roomCode, setRoomCode] = useState<string>('');
-  const [clientInputRoomCode, setClientInputRoomCode] = useState<string>('');
+  const [roomCode, setRoomCode] = useState<string>(() => NetworkManager.getRoomCode() ?? '');
+  const [clientInputRoomCode, setClientInputRoomCode] = useState<string>(() => NetworkManager.getRoomCode() ?? '');
   const [roomCodeCopied, setRoomCodeCopied] = useState(false);
   const [liveRooms, setLiveRooms] = useState<{ roomCode: string; roomName: string | null; status: string; playerCount: number; spectatorCount: number }[]>([]);
   const [isFetchingRooms, setIsFetchingRooms] = useState(false);
@@ -151,6 +108,11 @@ export const LobbyScreen = () => {
 
   // ── Auto-rejoin / auto-reclaim: detect saved session on mount ──
   useEffect(() => {
+    if (mode !== 'select') {
+      // Retour de partie : la connexion est toujours ouverte
+      if (mode === 'host') NetworkManager.getLocalIpAddress().then(ip => setHostIp(ip ?? ''));
+      return;
+    }
     const session = loadSession();
     if (!session) return;
     setSavedSession(session);
@@ -339,7 +301,11 @@ export const LobbyScreen = () => {
         return;
       }
 
-      if (packet.type === 'GAME_START') {
+      const isHost = useGameStore.getState().networkRole === 'host';
+      if (isHost) {
+        // L'hôte fait autorité : il n'accepte que des demandes, jamais un état
+        handleHostRequest(packet, clientId);
+      } else if (packet.type === 'GAME_START') {
         // Host is back — cancel any pending disconnect timer
         cancelHostGraceTimer();
         useGameStore.getState().setNetworkStatus('connected');
@@ -369,37 +335,6 @@ export const LobbyScreen = () => {
         return;
       }
       
-      // Handle client requests on the host side
-      if (useGameStore.getState().networkRole === 'host') {
-        if (packet.type === 'REQUEST_ROLL_DICE') useGameStore.getState().rollDice();
-        if (packet.type === 'REQUEST_BUY_PROPERTY') useGameStore.getState().buyProperty();
-        if (packet.type === 'REQUEST_SKIP_PURCHASE') useGameStore.getState().skipPurchase();
-        if (packet.type === 'REQUEST_END_TURN') useGameStore.getState().endTurn();
-        if (packet.type === 'REQUEST_PAY_BAIL') useGameStore.getState().payBail();
-        if (packet.type === 'REQUEST_USE_JAIL_CARD') useGameStore.getState().useJailCard();
-        if (packet.type === 'REQUEST_ROLL_JAIL') useGameStore.getState().rollForJailBreak();
-        if (packet.type === 'REQUEST_BUILD_HOUSE') useGameStore.getState().buildHouse(packet.payload.propertyId);
-        if (packet.type === 'REQUEST_SELL_HOUSE') useGameStore.getState().sellHouse(packet.payload.propertyId);
-        if (packet.type === 'REQUEST_MORTGAGE') useGameStore.getState().mortgageProperty(packet.payload.propertyId);
-        if (packet.type === 'REQUEST_UNMORTGAGE') useGameStore.getState().unmortgageProperty(packet.payload.propertyId);
-        if (packet.type === 'REQUEST_TRADE') useGameStore.getState().proposeTrade(packet.payload);
-        if (packet.type === 'RESPOND_TRADE') useGameStore.getState().respondToTrade(packet.payload.accept);
-        if (packet.type === 'CANCEL_TRADE') useGameStore.getState().cancelTrade();
-        if (packet.type === 'REQUEST_FORFEIT' && clientId) {
-          // The packet.payload may contain the playerId, or we match via
-          // the connectedClients state. Since this closure may be stale,
-          // we use a fresh lookup from the store's players list.
-          // Each client's playerId was assigned on connection.
-          const state = useGameStore.getState();
-          const clientPlayer = state.players.find(p => !p.isBot && p.id !== 'host' && !p.isBankrupt);
-          // Safer: look up by packet payload if available
-          if (packet.payload?.playerId) {
-            state.handleBankruptcy(packet.payload.playerId, null);
-          } else if (clientPlayer) {
-            state.handleBankruptcy(clientPlayer.id, null);
-          }
-        }
-      }
     });
 
     NetworkManager.onJoinRequest((socketId, playerName, playerAvatar) => {
@@ -442,19 +377,7 @@ export const LobbyScreen = () => {
         state.startTurnTimeout();
       }
 
-      const state2 = useGameStore.getState();
-      const { players, board, currentPlayerIndex, turnPhase, consecutiveDoubles, lastDiceRoll, actionDeadline, lastEvent, winCondition, chronoEndTime } = state2;
-      
-      // Ensure all players have consecutiveTimeouts property
-      const playersWithTimeouts = players.map(player => ({
-        ...player,
-        consecutiveTimeouts: player.consecutiveTimeouts || 0
-      }));
-      
-      NetworkManager.sendTo(newSocketId, {
-        type: 'GAME_START',
-        payload: { players: playersWithTimeouts, board, currentPlayerIndex, turnPhase, consecutiveDoubles, lastDiceRoll, actionDeadline, lastEvent, winCondition, chronoEndTime }
-      });
+      NetworkManager.sendTo(newSocketId, { type: 'GAME_START', payload: getNetworkSnapshot(useGameStore.getState()) });
     });
 
     // We DO NOT close the server or disconnect on unmount, 
@@ -631,7 +554,7 @@ export const LobbyScreen = () => {
       ...connectedClients.map((c, i) => ({ 
         id: c.playerId, 
         name: c.name || `Joueur ${i + 2}`, 
-        avatar: c.avatar || AVATARS[(i + 1) % AVATARS.length], 
+        avatar: c.avatar || 'lemur-madagascar', 
         isBot: false 
       }))
     ];
@@ -639,11 +562,12 @@ export const LobbyScreen = () => {
     // Add bots up to botCount (but cap at 8 total)
     const maxBots = Math.min(botCount, 8 - playersSetup.length);
     const botNames = getRandomBotNames(maxBots);
+    const botTokens = pickBotTokens(maxBots, playersSetup.map(p => p.avatar));
     for (let i = 0; i < maxBots; i++) {
       playersSetup.push({ 
         id: `bot-${playersSetup.length}`, 
         name: botNames[i], 
-        avatar: AVATARS[(playersSetup.length) % AVATARS.length], 
+        avatar: botTokens[i], 
         isBot: true 
       });
     }
@@ -651,25 +575,13 @@ export const LobbyScreen = () => {
     // Ensure minimum 2 players
     if (playersSetup.length < 2) {
       const fillName = getRandomBotNames(1)[0];
-      playersSetup.push({ id: 'bot-fill', name: fillName, avatar: '🤖', isBot: true });
+      playersSetup.push({ id: 'bot-fill', name: fillName, avatar: pickBotTokens(1, [localPlayerAvatar])[0], isBot: true });
     }
 
     initGame(playersSetup);
     
     // Broadcast GAME_START with full initial state to all connected clients
-    const state = useGameStore.getState();
-    const { players, board, currentPlayerIndex, turnPhase, consecutiveDoubles, lastDiceRoll, actionDeadline, lastEvent, winCondition, chronoEndTime } = state;
-    
-    // Ensure all players have consecutiveTimeouts property
-    const playersWithTimeouts = players.map(player => ({
-      ...player,
-      consecutiveTimeouts: player.consecutiveTimeouts || 0
-    }));
-    
-    NetworkManager.broadcast({
-      type: 'GAME_START',
-      payload: { players: playersWithTimeouts, board, currentPlayerIndex, turnPhase, consecutiveDoubles, lastDiceRoll, actionDeadline, lastEvent, winCondition, chronoEndTime }
-    });
+    NetworkManager.broadcast({ type: 'GAME_START', payload: getNetworkSnapshot(useGameStore.getState()) });
     NetworkManager.notifyGameStart();
 
     // Mark game as started in session for page-refresh recovery
@@ -681,7 +593,7 @@ export const LobbyScreen = () => {
 
   // Max bots for host mode depends on connected clients
   const maxBotsForHost = 8 - 1 - connectedClients.length; // 8 - host - clients
-  const minBotsForHost = Math.max(0, 2 - 1 - connectedClients.length); // ensure >= 2 total
+  const minBotsForHost = Math.max(0, 1 - connectedClients.length); // ensure >= 2 total
 
   const startSolo = () => {
     setMode('host');
@@ -691,11 +603,12 @@ export const LobbyScreen = () => {
       { id: 'player1', name: localPlayerName, avatar: localPlayerAvatar, isBot: false },
     ];
     const botNames = getRandomBotNames(botCount);
+    const botTokens = pickBotTokens(botCount, [localPlayerAvatar]);
     for (let i = 0; i < botCount; i++) {
       playersSetup.push({ 
         id: `b${i + 1}`, 
         name: botNames[i], 
-        avatar: AVATARS[(i + 1) % AVATARS.length], 
+        avatar: botTokens[i], 
         isBot: true 
       });
     }
@@ -773,7 +686,7 @@ export const LobbyScreen = () => {
   );
 
   // Helper : résout l'image PNG d'un token ou retourne null (fallback emoji)
-  const getTokenImage = (avatar?: string) => TOKENS.find(t => t.id === avatar)?.image ?? null;
+  const getTokenImage = (avatar?: string) => (avatar && TOKEN_IMAGES[avatar]) || null;
 
   // ── Player slot card (shared) ──
   const PlayerSlot = ({ avatar, name, role, waiting, isReady }: { avatar?: string; name?: string; role?: string; waiting?: boolean; isReady?: boolean }) => {
@@ -1074,7 +987,7 @@ export const LobbyScreen = () => {
                 ? <PlayerSlot waiting />
                 : connectedClients.map((c, i) => <PlayerSlot key={c.socketId} avatar={c.avatar} name={c.name || `Joueur ${i+2}`} role="Client" isReady={c.isReady} />)}
             </View>
-            <BotStepper min={Math.max(0, 2 - 1 - connectedClients.length)} max={8 - 1 - connectedClients.length} />
+            <BotStepper min={Math.max(0, 1 - connectedClients.length)} max={8 - 1 - connectedClients.length} />
             <TouchableOpacity 
               style={[styles.launchBtn, { marginTop: 24, width: '100%' }, connectedClients.length > 0 && !connectedClients.every(c => c.isReady) && { opacity: 0.5 }]} 
               onPress={startGame}
@@ -1145,7 +1058,7 @@ export const LobbyScreen = () => {
                 : connectedClients.map((c, i) => <PlayerSlot key={c.socketId} avatar={c.avatar} name={c.name || `Joueur ${i+2}`} role="En ligne" isReady={c.isReady} />)}
             </View>
 
-            <BotStepper min={Math.max(0, 2 - 1 - connectedClients.length)} max={8 - 1 - connectedClients.length} />
+            <BotStepper min={Math.max(0, 1 - connectedClients.length)} max={8 - 1 - connectedClients.length} />
 
             {pendingRequests.length > 0 && (
               <View style={styles.pendingBlock}>

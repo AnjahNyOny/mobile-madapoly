@@ -1,17 +1,22 @@
 import { create } from 'zustand';
 import { GameState, Player, TurnPhase, TradeOffer, GameLogEntry } from '../types';
-import { STATIC_BOARD, COLOR_GROUPS } from '../constants';
+import { STATIC_BOARD } from '../constants';
 import { calculateRent, hasMonopoly } from '../utils/rentCalculator';
+import {
+  applyTradeToBoard, autoLiquidate, canBuild, canMortgage, canSellHouse, computeNetWorth, getSpace,
+  houseSellPrice, liquidationValue, mortgageValue, unmortgageCost, validateTrade, bankStock,
+} from '../engine/rules';
 import { shuffleArray } from '../utils/mathHelpers';
 import { CHANCE_CARDS, COMMUNITY_CHEST_CARDS, GameCard } from '../constants/cards';
 import { NetworkManager } from '../network/NetworkManager';
-import { saveGameState, clearSession, clearGameState } from '../utils/sessionStorage';
+import { saveGameState, clearSession, clearGameState, loadSession, saveSession } from '../utils/sessionStorage';
 
 // ─── Turn timeout system ───
 let turnTimeoutTimer: any = null;
 let turnUpdateInterval: any = null;
 let turnTimeoutStart: number = 0;
 const TURN_TIMEOUT_MS = 15000; // 15 seconds
+const DEBT_TIMEOUT_MS = 45000; // Régler une dette demande plus de réflexion
 
 // ─── Host grace timer (client-side, global so GameScreen can cancel it) ───
 let hostGraceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -27,7 +32,8 @@ export interface ConnectedClient {
 
 // ─── Event types for UI notifications ───
 export interface GameEvent {
-  type: 'info' | 'purchase' | 'tax' | 'jail' | 'go-bonus' | 'rent' | 'bankruptcy' | 'victory' | 'build' | 'sell' | 'error' | 'card';
+  id?: string; // Attribué par le store : évite de rejouer un événement resynchronisé
+  type: 'info' | 'purchase' | 'tax' | 'jail' | 'go-bonus' | 'rent' | 'bankruptcy' | 'victory' | 'build' | 'sell' | 'error' | 'card' | 'monopoly';
   message: string;
   emoji: string;
   card?: GameCard;
@@ -48,6 +54,7 @@ interface GameActions {
   handleTimeout: () => void;
   clearEvent: () => void;
   handleBankruptcy: (bankruptPlayerId: string, creditorId: string | null) => void;
+  settleDebt: () => void;
   
   // ── Jail Actions ──
   payBail: () => void;
@@ -72,6 +79,7 @@ interface GameActions {
   setAppScreen: (screen: 'lobby' | 'game') => void;
   resetToLobby: () => void;
   returnToRoomLobby: () => void;
+  returnClientToRoom: () => void;
   setConnectedClients: (clients: ConnectedClient[] | ((prev: ConnectedClient[]) => ConnectedClient[])) => void;
   startHostGraceTimer: () => void;
   cancelHostGraceTimer: () => void;
@@ -87,7 +95,7 @@ interface GameActions {
   checkChronoExpired: () => void;
   
   // ── Turn Timeout Management ──
-  startTurnTimeout: () => void;
+  startTurnTimeout: (durationMs?: number) => void;
   clearTurnTimeout: () => void;
   setTurnTimeRemaining: (remaining: number | null) => void;
 }
@@ -123,33 +131,36 @@ interface GameStoreState extends GameState {
   intentionalQuit: boolean;
 }
 
+/** État partagé envoyé aux autres joueurs. Les pioches restent chez l'hôte. */
+export const getNetworkSnapshot = (state: GameStoreState) => {
+  const { players, board, currentPlayerIndex, turnPhase, consecutiveDoubles, lastDiceRoll, rollCount, actionDeadline, lastEvent, gameLog, turnCount, activeTradeOffer, winCondition, chronoEndTime, turnTimeRemaining, debtCreditorId, winnerId } = state;
+  return { players, board, currentPlayerIndex, turnPhase, consecutiveDoubles, lastDiceRoll, rollCount, actionDeadline, lastEvent, gameLog: gameLog.slice(0, 40), turnCount, activeTradeOffer, winCondition, chronoEndTime, turnTimeRemaining, debtCreditorId, winnerId };
+};
+
 // Helper to broadcast state if host
 const broadcastIfHost = (getState: () => GameStoreState) => {
   const state = getState();
   if (state.networkRole === 'host') {
-    const { players, board, currentPlayerIndex, turnPhase, consecutiveDoubles, lastDiceRoll, actionDeadline, lastEvent, gameLog, turnCount, chanceDeck, communityChestDeck, activeTradeOffer, winCondition, chronoEndTime, turnTimeRemaining } = state;
-    const payload = { players, board, currentPlayerIndex, turnPhase, consecutiveDoubles, lastDiceRoll, actionDeadline, lastEvent, gameLog, turnCount, chanceDeck, communityChestDeck, activeTradeOffer, winCondition, chronoEndTime, turnTimeRemaining };
+    const payload = getNetworkSnapshot(state);
     NetworkManager.broadcast({ type: 'STATE_UPDATE', payload });
-    saveGameState({ ...payload, _connectedClients: state.connectedClients });
+    const { chanceDeck, communityChestDeck, connectedClients } = state;
+    saveGameState({ ...payload, chanceDeck, communityChestDeck, _connectedClients: connectedClients });
   }
 };
 
-// Helper: compute net worth for a player (balance + property purchase prices)
-const computeNetWorth = (player: any, board: any): number => {
-  if (player.isBankrupt) return -1;
-  let worth = player.balance;
-  Object.values(board as Record<string, any>).forEach((space: any) => {
-    if (space?.ownerId === player.id && space?.purchasePrice) {
-      worth += space.purchasePrice + (space.houseCount || 0) * (space.buildCost || 0);
-    }
-  });
-  return worth;
-};
+let eventSeq = 0;
+let lastSyncedEventId: string | undefined;
+
+/** Clients et spectateurs affichent l'état de l'hôte sans exécuter les règles. */
+const isReplica = (role: NetworkRole) => role === 'client' || role === 'spectator';
 
 export const useGameStore = create<GameStoreState & GameActions>((setOriginal, get) => {
   // Wrap `set` to automatically append new events to the gameLog
   const set = (partial: any, replace?: boolean) => {
     if (typeof partial === 'object' && partial !== null && 'lastEvent' in partial) {
+      if (partial.lastEvent && !partial.lastEvent.id) {
+        partial = { ...partial, lastEvent: { ...partial.lastEvent, id: `${Date.now()}-${++eventSeq}` } };
+      }
       const event = partial.lastEvent;
       // If an event is provided and is different from the last one
       if (event && event !== get().lastEvent) {
@@ -161,7 +172,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
           timestamp: Date.now(),
           playerName: get().players[get().currentPlayerIndex]?.name,
         };
-        partial.gameLog = [entry, ...get().gameLog].slice(0, 100); // Keep last 100 logs
+        partial.gameLog = [entry, ...(partial.gameLog ?? get().gameLog)].slice(0, 100); // Keep last 100 logs
       }
     }
     setOriginal(partial, replace as any);
@@ -181,6 +192,55 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     setOriginal({ gameLog: [entry, ...get().gameLog].slice(0, 100) });
   };
 
+  /**
+   * Le joueur courant est à découvert : il a une chance de se renflouer.
+   * Les bots liquident tout de suite ; un joueur insolvable fait faillite.
+   */
+  const handleShortfall = (creditorId: string | null) => {
+    const { players, currentPlayerIndex, board } = get();
+    const player = players[currentPlayerIndex];
+    if (player.balance + liquidationValue(player.id, board) < 0) {
+      get().handleBankruptcy(player.id, creditorId);
+      return;
+    }
+    set({ turnPhase: 'IN_DEBT', debtCreditorId: creditorId });
+    if (player.isBot) {
+      get().settleDebt();
+      return;
+    }
+    set({ lastEvent: { type: 'error', message: `${player.name} doit trouver ${-player.balance} AR !`, emoji: '🆘' } });
+    get().startTurnTimeout(DEBT_TIMEOUT_MS);
+    broadcastIfHost(get);
+  };
+
+  /** Reprend la partie dès que la dette est couverte. */
+  const closeDebtIfPaid = () => {
+    const { turnPhase, players, currentPlayerIndex } = get();
+    if (turnPhase !== 'IN_DEBT' || players[currentPlayerIndex].balance < 0) return;
+    get().clearTurnTimeout();
+    set({ turnPhase: 'END_OF_TURN', debtCreditorId: null });
+  };
+
+  const endGame = (winner: Player | undefined, message: string, emoji = '🏆') => {
+    get().clearTurnTimeout();
+    set({
+      turnPhase: 'GAME_OVER',
+      winnerId: winner?.id ?? null,
+      actionDeadline: null,
+      activeTradeOffer: null,
+      debtCreditorId: null,
+      lastEvent: { type: 'victory', message, emoji },
+    });
+    broadcastIfHost(get);
+  };
+
+  const richest = () => {
+    const { players, board } = get();
+    return players
+      .filter(p => !p.isBankrupt)
+      .sort((a, b) => computeNetWorth(b, board) - computeNetWorth(a, board))[0];
+  };
+
   return {
     // --- ÉTAT INITIAL ---
     players: [], 
@@ -195,6 +255,9 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     chanceDeck: [],
     communityChestDeck: [],
     activeTradeOffer: null,
+    debtCreditorId: null,
+    rollCount: 0,
+    winnerId: null,
     lastEvent: null,
     networkRole: 'local',
     networkStatus: 'connected',
@@ -223,18 +286,12 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
   setChronoEndTime: (ts) => set({ chronoEndTime: ts }),
 
   checkChronoExpired: () => {
-    const { chronoEndTime, turnPhase, players, board, networkRole } = get();
-    if (networkRole === 'client') return;
+    const { chronoEndTime, turnPhase, board, networkRole } = get();
+    if (isReplica(networkRole)) return;
     if (turnPhase === 'GAME_OVER') return;
     if (!chronoEndTime || Date.now() < chronoEndTime) return;
-    const activePlayers = players.filter(p => !p.isBankrupt);
-    const sorted = [...activePlayers].sort((a, b) => computeNetWorth(b, board) - computeNetWorth(a, board));
-    const winner = sorted[0];
-    set({
-      turnPhase: 'GAME_OVER',
-      lastEvent: { type: 'victory', message: `⏱️ Temps écoulé ! ${winner?.name || '?'} gagne avec ${computeNetWorth(winner, board).toLocaleString()} AR !`, emoji: '🏆' },
-    });
-    broadcastIfHost(get);
+    const winner = richest();
+    endGame(winner, `Temps écoulé ! ${winner?.name || '?'} gagne avec une fortune de ${computeNetWorth(winner, board).toLocaleString('fr-FR')} AR !`);
   },
 
   setNetworkRole: (role, clientId = null) => {
@@ -264,7 +321,8 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
   convertHostToBot: () => {
     const { players, localPlayerId, currentPlayerIndex } = get();
     // The "host" player is the non-bot player who is NOT us (the client)
-    const hostPlayer = players.find(p => !p.isBot && p.id !== localPlayerId && !p.isBankrupt);
+    const isOther = (p: Player) => !p.isBot && p.id !== localPlayerId && !p.isBankrupt;
+    const hostPlayer = players.find(p => p.id === 'host' && isOther(p)) ?? players.find(isOther);
     if (!hostPlayer) {
       // No host player found — just resume as connected (already all bots)
       set({ networkStatus: 'connected', networkRole: 'local' });
@@ -299,18 +357,19 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
   syncState: (newState) => {
     if (!newState) return;
-    
+
     // Preserve local-only fields that must never be overwritten by network sync
-    const { networkRole, networkStatus, clientId, localPlayerId, appScreen } = get();
-    
-    set({ 
-      ...newState, 
-      networkRole, 
-      networkStatus, 
-      clientId, 
-      localPlayerId, 
-      appScreen,
-    });
+    const { networkRole, networkStatus, clientId, localPlayerId, appScreen, lastEvent } = get();
+    const next: Partial<GameStoreState> = { ...newState };
+
+    // Un même événement peut arriver dans plusieurs synchronisations : ne pas
+    // relancer son toast, son son ou sa carte.
+    if (next.lastEvent) {
+      if (next.lastEvent.id && next.lastEvent.id === lastSyncedEventId) next.lastEvent = lastEvent;
+      else lastSyncedEventId = next.lastEvent.id;
+    }
+
+    setOriginal({ ...next, networkRole, networkStatus, clientId, localPlayerId, appScreen });
   },
 
   resetToLobby: () => {
@@ -349,6 +408,9 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       chanceDeck: [],
       communityChestDeck: [],
       activeTradeOffer: null,
+      debtCreditorId: null,
+      rollCount: 0,
+      winnerId: null,
       winCondition: { type: 'last_standing' },
       chronoEndTime: null,
       // Reset UI state
@@ -372,24 +434,51 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
   returnToRoomLobby: () => {
     const { networkRole, connectedClients } = get();
-    if (networkRole === 'client' || networkRole === 'spectator') return;
+    if (isReplica(networkRole)) return;
 
-    const newClients = connectedClients.map(c => ({ ...c, isReady: false }));
+    get().clearTurnTimeout();
+    // La partie est finie : un rafraîchissement ne doit plus la restaurer.
+    clearGameState();
+    const session = loadSession();
+    if (session) saveSession({ ...session, gameStarted: false });
 
     set({
       appScreen: 'lobby',
-      connectedClients: newClients,
+      connectedClients: connectedClients.map(c => ({ ...c, isReady: false })),
       turnPhase: 'WAITING_FOR_DICE',
       players: [],
       board: {},
       gameLog: [],
       lastEvent: null,
+      lastDiceRoll: null,
+      activeTradeOffer: null,
+      debtCreditorId: null,
+      winnerId: null,
+      chronoEndTime: null,
       intentionalQuit: false, // Reset - this is not an intentional quit
     });
 
     if (networkRole === 'host') {
-      NetworkManager.broadcast({ type: 'RETURN_TO_LOBBY' });
+      NetworkManager.broadcast({ type: 'RETURN_TO_LOBBY', payload: { keepRoom: true } });
     }
+  },
+
+  // Côté client : l'hôte relance une partie, on reste dans la room.
+  returnClientToRoom: () => {
+    set({
+      appScreen: 'lobby',
+      turnPhase: 'WAITING_FOR_DICE',
+      players: [],
+      board: {},
+      gameLog: [],
+      lastEvent: null,
+      lastDiceRoll: null,
+      activeTradeOffer: null,
+      debtCreditorId: null,
+      winnerId: null,
+      turnTimeRemaining: null,
+      intentionalQuit: false,
+    });
   },
 
   startHostGraceTimer: () => {
@@ -435,6 +524,12 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       currentPlayerIndex: 0, 
       lastEvent: null, 
       board: {},
+      consecutiveDoubles: 0,
+      lastDiceRoll: null,
+      rollCount: 0,
+      activeTradeOffer: null,
+      debtCreditorId: null,
+      winnerId: null,
       gameLog: [{ emoji: '🎬', message: 'La partie commence !', type: 'info', turn: 1, timestamp: Date.now() }],
       turnCount: 1,
       chanceDeck: initialChance,
@@ -477,8 +572,10 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       player.position = 10; 
       player.inJail = true; 
       newPlayers[currentPlayerIndex] = player;
+      get().clearTurnTimeout();
       set({ 
         lastDiceRoll: [die1, die2], 
+        rollCount: get().rollCount + 1,
         consecutiveDoubles: 0, 
         players: newPlayers, 
         turnPhase: 'END_OF_TURN',
@@ -502,6 +599,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
     set({ 
       lastDiceRoll: [die1, die2], 
+      rollCount: get().rollCount + 1,
       consecutiveDoubles: nextDoublesCount, 
       players: newPlayers, 
       turnPhase: 'ANIMATING_MOVEMENT',
@@ -512,13 +610,14 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     addLog('🎲', `${player.name} lance ${die1} + ${die2} = ${die1 + die2}${doubleText}`, 'dice', { playerName: player.name });
     // Clear timeout when player acts
     get().clearTurnTimeout();
-    // Only broadcast for manual rolls (auto rolls are already broadcasted by handleTimeout)
-    if (isManual) broadcastIfHost(get);
+    broadcastIfHost(get);
   },
 
   endAnimation: () => {
-    const { networkRole } = get();
-    if (networkRole === 'client') {
+    const { networkRole, turnPhase } = get();
+    // L'animation locale peut finir après que l'hôte a déjà changé de phase.
+    if (turnPhase !== 'ANIMATING_MOVEMENT') return;
+    if (isReplica(networkRole)) {
       // Client: advance phase locally to unblock UI (host will send correct state soon)
       set({ turnPhase: 'RESOLVING_SPACE' });
       return;
@@ -534,7 +633,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   resolveSpace: () => {
     const { players, currentPlayerIndex, board, networkRole } = get();
-    if (networkRole === 'client') return; // Sécurité
+    if (isReplica(networkRole)) return; // Sécurité
 
     const player = players[currentPlayerIndex];
     const space = STATIC_BOARD[player.position];
@@ -556,7 +655,10 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
         if (!propertyRecord || !propertyRecord.ownerId) {
             const price = space.price || 0;
             if (player.balance >= price) {
+                const turn = get().turnCount;
                 setTimeout(() => {
+                  // Abandon ou fin de partie pendant le délai
+                  if (get().turnCount !== turn || get().turnPhase !== 'RESOLVING_SPACE') return;
                   set({ turnPhase: 'WAITING_FOR_DECISION', actionDeadline: Date.now() + 15000 });
                   get().startTurnTimeout();
                   broadcastIfHost(get);
@@ -608,7 +710,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
               // ── FAILLITE : Vérifier si le payeur est en faillite ──
               if (newPlayers[renterIdx].balance < 0) {
-                get().handleBankruptcy(player.id, owner.id);
+                handleShortfall(owner.id);
               } else {
                 broadcastIfHost(get);
               }
@@ -640,7 +742,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
         // ── FAILLITE : Vérifier si la taxe ruine le joueur ──
         if (newPlayers[currentPlayerIndex].balance < 0) {
-          get().handleBankruptcy(player.id, null); // null = dette envers la banque
+          handleShortfall(null); // null = dette envers la banque
         } else {
           broadcastIfHost(get);
         }
@@ -654,6 +756,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
           inJail: true,
         };
         set({ 
+          consecutiveDoubles: 0,
           players: newPlayers, 
           turnPhase: 'END_OF_TURN',
           lastEvent: { type: 'jail', message: `${player.name} va en prison !`, emoji: '👮' },
@@ -676,12 +779,10 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
         const card = isChance ? CHANCE_CARDS[cardIndex] : COMMUNITY_CHEST_CARDS[cardIndex];
         
-        const newPlayers = [...players];
-        const newBoard = { ...board };
+        const newPlayers = players.map(pl => ({ ...pl }));
         const p = newPlayers[currentPlayerIndex];
 
         // Apply card effect
-        let newPos = p.position;
         switch (card.action.type) {
           case 'RECEIVE':
             p.balance += card.action.amount || 0;
@@ -702,7 +803,6 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
               if (other.id !== p.id && !other.isBankrupt) {
                 other.balance -= card.action.amount || 0;
                 p.balance += card.action.amount || 0;
-                // Note: simplified bankruptcy check for others
               }
             });
             break;
@@ -714,8 +814,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
             p.hasGetOutOfJailCard = true;
             break;
           case 'MOVE_RELATIVE':
-            newPos = (p.position + (card.action.steps || 0) + 40) % 40;
-            p.position = newPos;
+            p.position = (p.position + (card.action.steps || 0) + 40) % 40;
             break;
           case 'MOVE_TO': {
             const targetPos = parseInt(card.action.targetId || '0', 10);
@@ -723,7 +822,6 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
               p.balance += 200;
             }
             p.position = targetPos;
-            newPos = targetPos;
             break;
           }
           case 'STREET_REPAIRS': {
@@ -740,10 +838,12 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
           }
         }
 
+        // Une carte de déplacement relance l'animation, qui résoudra la case d'arrivée.
+        const moved = p.position !== player.position && !p.inJail;
         const stateUpdates: any = {
           players: newPlayers,
-          board: newBoard,
-          turnPhase: 'END_OF_TURN',
+          turnPhase: moved ? 'ANIMATING_MOVEMENT' : 'END_OF_TURN',
+          ...(p.inJail && { consecutiveDoubles: 0 }),
           lastEvent: { 
             type: 'card', 
             message: `${player.name} a tiré : "${card.text}"`, 
@@ -757,20 +857,20 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
         set(stateUpdates);
 
-        // Si faillite
-        if (p.balance < 0) {
-          get().handleBankruptcy(p.id, null);
-        } else if (newPos !== player.position && !p.inJail) {
-          // Si la carte l'a déplacé (et pas en prison), on résout la nouvelle case !
-          // On le fait dans une frame suivante pour laisser l'UI souffler ? Non, on peut appeler resolveSpace.
-          // Wait, if we just call get().resolveSpace(), the lastEvent will be overwritten.
-          // Let's rely on the player acknowledging the card first ? No, just resolve space.
-          // Wait, let's keep it simple: the card text explains it. The rent/purchase modal will pop up.
-          // We must set turnPhase to ANIMATING_MOVEMENT so it triggers resolveSpace again in the GameScreen hook.
-          set({ turnPhase: 'ANIMATING_MOVEMENT' });
+        // Les autres joueurs peuvent aussi se retrouver à découvert.
+        for (const other of newPlayers) {
+          if (other.id === p.id || other.isBankrupt || other.balance >= 0) continue;
+          const result = autoLiquidate(other, get().board);
+          set({
+            players: get().players.map(pl => (pl.id === other.id ? { ...pl, balance: result.balance } : pl)),
+            board: result.board,
+          });
+          if (result.balance < 0) get().handleBankruptcy(other.id, p.id);
+          if (get().turnPhase === 'GAME_OVER') return;
         }
 
-        broadcastIfHost(get);
+        if (p.balance < 0) handleShortfall(null);
+        else broadcastIfHost(get);
         break;
       }
       default:
@@ -790,7 +890,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
     const player = players[currentPlayerIndex];
     const space = STATIC_BOARD[player.position];
-    if (!space || !space.price) return;
+    if (!space || !space.price || board[space.id]?.ownerId || player.balance < space.price) return;
 
     const newPlayers = [...players];
     const updatedPlayer = { ...newPlayers[currentPlayerIndex] };
@@ -805,12 +905,15 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       houseCount: 0,
     };
 
+    const completesGroup = !!space.color && hasMonopoly(player.id, space.color, newBoard);
     set({ 
       players: newPlayers, 
       board: newBoard, 
       turnPhase: 'END_OF_TURN', 
       actionDeadline: null,
-      lastEvent: { type: 'purchase', message: `${player.name} achète ${space.name} pour ${space.price} AR !`, emoji: '🏠' },
+      lastEvent: completesGroup
+        ? { type: 'monopoly', message: `MONOPOLE ! ${player.name} complète le groupe avec ${space.name}`, emoji: '🌟' }
+        : { type: 'purchase', message: `${player.name} achète ${space.name} pour ${space.price} AR !`, emoji: '🏠' },
     });
     // Clear timeout when player acts
     get().clearTurnTimeout();
@@ -849,7 +952,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
   },
 
   buildHouse: (propertyId: string) => {
-    const { players, board, currentPlayerIndex, networkRole, localPlayerId } = get();
+    const { players, board, currentPlayerIndex, networkRole } = get();
 
     if (networkRole === 'client') {
       NetworkManager.sendMessage({ type: 'REQUEST_BUILD_HOUSE', payload: { propertyId } });
@@ -860,33 +963,8 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     const space = STATIC_BOARD.find(s => s.id === propertyId);
     const record = board[propertyId];
 
-    if (!space || space.type !== 'property' || !space.color || !space.buildCost || !record || record.ownerId !== player.id) return;
-    
-    // Check Monopoly
-    if (!hasMonopoly(player.id, space.color, board)) return;
-
-    // Check Max limit
-    if (record.houseCount >= 5) return;
-
-    // Check Uniformity (cannot build if it would be > minHouseCount + 1)
-    const groupSpaces = STATIC_BOARD.filter(s => s.color === space.color);
-    const minHouseCount = Math.min(...groupSpaces.map(s => board[s.id]?.houseCount || 0));
-    if (record.houseCount + 1 > minHouseCount + 1) return;
-
-    // Check Bank supply
-    let housesInUse = 0;
-    let hotelsInUse = 0;
-    Object.values(board).forEach(s => {
-      if (s.houseCount === 5) hotelsInUse++;
-      else housesInUse += s.houseCount;
-    });
-
+    if (!space?.buildCost || !canBuild(player, propertyId, board)) return;
     const isBuildingHotel = record.houseCount === 4;
-    if (isBuildingHotel && hotelsInUse >= 12) return; // No hotels left
-    if (!isBuildingHotel && housesInUse >= 32) return; // No houses left
-
-    // Check Funds
-    if (player.balance < space.buildCost) return;
 
     // Execute build
     const newPlayers = [...players];
@@ -906,7 +984,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
   },
 
   sellHouse: (propertyId: string) => {
-    const { players, board, currentPlayerIndex, networkRole, localPlayerId } = get();
+    const { players, board, currentPlayerIndex, networkRole, turnPhase } = get();
 
     if (networkRole === 'client') {
       NetworkManager.sendMessage({ type: 'REQUEST_SELL_HOUSE', payload: { propertyId } });
@@ -917,34 +995,17 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     const space = STATIC_BOARD.find(s => s.id === propertyId);
     const record = board[propertyId];
 
-    // Note: To sell, we just check owner, even if it's not their turn (for bankruptcy handling later, but here we'll assume current player)
-    // Wait, let's allow selling during own turn only for now.
-    if (!space || space.type !== 'property' || !space.color || !space.buildCost || !record || record.ownerId !== player.id) return;
-    
-    if (record.houseCount <= 0) return;
+    if (!space || !canSellHouse(player.id, propertyId, board)) return;
 
-    // Check Uniformity (cannot sell if it would be < maxHouseCount - 1)
-    const groupSpaces = STATIC_BOARD.filter(s => s.color === space.color);
-    const maxHouseCount = Math.max(...groupSpaces.map(s => board[s.id]?.houseCount || 0));
-    if (record.houseCount - 1 < maxHouseCount - 1) return;
-
-    // Check Bank supply if selling hotel (need 4 houses)
+    // Démolir un hôtel rend 4 maisons : la banque doit les avoir. En cas de dette,
+    // on laisse passer pour ne pas bloquer le joueur.
     const isSellingHotel = record.houseCount === 5;
-    if (isSellingHotel) {
-      let housesInUse = 0;
-      Object.values(board).forEach(s => {
-        if (s.houseCount < 5) housesInUse += s.houseCount;
-      });
-      if (32 - housesInUse < 4) {
-        // Not enough houses to replace the hotel! In real life, you must sell down to 0 if not enough houses.
-        // For simplicity here, we just block it.
-        set({ lastEvent: { type: 'error', message: `Pas assez de maisons en banque pour démolir l'hôtel !`, emoji: '⚠️' } });
-        return;
-      }
+    if (isSellingHotel && turnPhase !== 'IN_DEBT' && bankStock(board).houses < 4) {
+      set({ lastEvent: { type: 'error', message: `Pas assez de maisons en banque pour démolir l'hôtel !`, emoji: '⚠️' } });
+      return;
     }
 
-    // Execute sell (half price)
-    const sellPrice = Math.floor(space.buildCost / 2);
+    const sellPrice = houseSellPrice(space);
     const newPlayers = [...players];
     newPlayers[currentPlayerIndex] = { ...player, balance: player.balance + sellPrice };
 
@@ -958,6 +1019,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       board: newBoard,
       lastEvent: { type: 'sell', message: `${player.name} vend ${buildingName} sur ${space.name} (+${sellPrice} AR)`, emoji: '🔨' }
     });
+    closeDebtIfPaid();
     broadcastIfHost(get);
   },
 
@@ -973,21 +1035,16 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     const space = STATIC_BOARD.find(s => s.id === propertyId);
     const record = board[propertyId];
 
-    if (!space || !space.price || !record || record.ownerId !== player.id || record.isMortgaged) return;
-
-    // Check if any property in the color group has houses (must sell houses first)
-    if (space.type === 'property' && space.color) {
-      const groupSpaces = STATIC_BOARD.filter(s => s.color === space.color);
-      const hasHouses = groupSpaces.some(s => (board[s.id]?.houseCount || 0) > 0);
-      if (hasHouses) {
+    if (!space || !canMortgage(player.id, propertyId, board)) {
+      if (record?.ownerId === player.id && !record.isMortgaged) {
         set({ lastEvent: { type: 'error', message: `Vendez d'abord les maisons du groupe de couleur !`, emoji: '⚠️' } });
-        return;
       }
+      return;
     }
 
-    const mortgageValue = Math.floor(space.price / 2);
+    const amount = mortgageValue(space);
     const newPlayers = [...players];
-    newPlayers[currentPlayerIndex] = { ...player, balance: player.balance + mortgageValue };
+    newPlayers[currentPlayerIndex] = { ...player, balance: player.balance + amount };
 
     const newBoard = { ...board };
     newBoard[propertyId] = { ...record, isMortgaged: true };
@@ -995,8 +1052,9 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     set({
       players: newPlayers,
       board: newBoard,
-      lastEvent: { type: 'info', message: `${player.name} hypothèque ${space.name} (+${mortgageValue} AR)`, emoji: '🏦' }
+      lastEvent: { type: 'info', message: `${player.name} hypothèque ${space.name} (+${amount} AR)`, emoji: '🏦' }
     });
+    closeDebtIfPaid();
     broadcastIfHost(get);
   },
 
@@ -1014,15 +1072,15 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
     if (!space || !space.price || !record || record.ownerId !== player.id || !record.isMortgaged) return;
 
-    const unmortgageCost = Math.ceil((space.price / 2) * 1.1); // 10% interest
+    const cost = unmortgageCost(space);
 
-    if (player.balance < unmortgageCost) {
+    if (player.balance < cost) {
       set({ lastEvent: { type: 'error', message: `Fonds insuffisants pour lever l'hypothèque !`, emoji: '💸' } });
       return;
     }
 
     const newPlayers = [...players];
-    newPlayers[currentPlayerIndex] = { ...player, balance: player.balance - unmortgageCost };
+    newPlayers[currentPlayerIndex] = { ...player, balance: player.balance - cost };
 
     const newBoard = { ...board };
     newBoard[propertyId] = { ...record, isMortgaged: false };
@@ -1030,7 +1088,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     set({
       players: newPlayers,
       board: newBoard,
-      lastEvent: { type: 'info', message: `${player.name} lève l'hypothèque de ${space.name} (-${unmortgageCost} AR)`, emoji: '🏡' }
+      lastEvent: { type: 'info', message: `${player.name} lève l'hypothèque de ${space.name} (-${cost} AR)`, emoji: '🏡' }
     });
     broadcastIfHost(get);
   },
@@ -1076,15 +1134,9 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
     // ── Vérification Fortune Limite ──
     if (winCondition.type === 'fortune_limit') {
-      const richest = players.filter(p => !p.isBankrupt).find(p => computeNetWorth(p, board) >= winCondition.amount);
-      if (richest) {
-        set({
-          currentPlayerIndex: nextIndex,
-          turnPhase: 'GAME_OVER',
-          actionDeadline: null,
-          lastEvent: { type: 'victory', message: `💰 ${richest.name} atteint ${winCondition.amount.toLocaleString()} AR et remporte la partie !`, emoji: '🏆' },
-        });
-        broadcastIfHost(get);
+      const leader = richest();
+      if (leader && computeNetWorth(leader, board) >= winCondition.amount) {
+        endGame(leader, `${leader.name} atteint ${winCondition.amount.toLocaleString('fr-FR')} AR et remporte la partie !`, '💰');
         return;
       }
     }
@@ -1098,6 +1150,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     // Si le prochain joueur est en prison → phase IN_JAIL_DECISION
     if (nextPlayer.inJail) {
       set({
+        consecutiveDoubles: 0,
         currentPlayerIndex: nextIndex,
         turnPhase: 'IN_JAIL_DECISION',
         actionDeadline: null,
@@ -1106,6 +1159,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       });
     } else {
       set({ 
+        consecutiveDoubles: 0,
         currentPlayerIndex: nextIndex, 
         turnPhase: 'WAITING_FOR_DICE', 
         actionDeadline: null,
@@ -1159,6 +1213,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       turnPhase: 'WAITING_FOR_DICE',
       lastEvent: { type: 'jail', message: `${player.name} paie 50 AR de caution et sort de prison !`, emoji: '🔓' },
     });
+    get().startTurnTimeout();
     broadcastIfHost(get);
   },
 
@@ -1190,6 +1245,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       turnPhase: 'WAITING_FOR_DICE',
       lastEvent: { type: 'jail', message: `${player.name} utilise sa carte et sort de prison !`, emoji: '🃏' },
     });
+    get().startTurnTimeout();
     broadcastIfHost(get);
   },
 
@@ -1214,6 +1270,9 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
     const newPlayers = [...players];
     const player = { ...newPlayers[currentPlayerIndex] };
+    if (isManual) player.consecutiveTimeouts = 0;
+    get().clearTurnTimeout();
+    const rollCount = get().rollCount + 1;
 
     if (isDouble) {
       // ── ÉVASION RÉUSSIE ──
@@ -1233,6 +1292,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
       set({
         lastDiceRoll: [die1, die2],
+        rollCount,
         consecutiveDoubles: 0,
         players: newPlayers,
         turnPhase: 'ANIMATING_MOVEMENT',
@@ -1244,8 +1304,13 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       player.jailTurns += 1;
 
       if (player.jailTurns >= 3) {
-        // 3e tentative — sortie forcée avec paiement
+        // 3e tentative — sortie forcée avec paiement, quitte à hypothéquer
         player.balance -= 50;
+        if (player.balance < 0) {
+          const result = autoLiquidate(player, get().board);
+          player.balance = result.balance;
+          set({ board: result.board });
+        }
         player.inJail = false;
         player.jailTurns = 0;
         const newPosition = (player.position + die1 + die2) % 40;
@@ -1260,6 +1325,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
         set({
           lastDiceRoll: [die1, die2],
+        rollCount,
           consecutiveDoubles: 0,
           players: newPlayers,
           turnPhase: 'ANIMATING_MOVEMENT',
@@ -1277,6 +1343,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
         newPlayers[currentPlayerIndex] = player;
         set({
           lastDiceRoll: [die1, die2],
+        rollCount,
           players: newPlayers,
           turnPhase: 'END_OF_TURN',
           lastEvent: { type: 'jail', message: `${player.name} fait ${die1}+${die2}… pas de double. Reste en prison.`, emoji: '🔒' },
@@ -1293,6 +1360,15 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     const { networkRole } = get();
     if (networkRole === 'client') {
       NetworkManager.sendMessage({ type: 'REQUEST_TRADE', payload: offer });
+      return;
+    }
+
+    const error = get().activeTradeOffer
+      ? 'Un échange est déjà en cours'
+      : validateTrade(offer, get().players, get().board);
+    if (error) {
+      set({ lastEvent: { type: 'error', message: `Échange impossible : ${error}`, emoji: '⚠️' } });
+      broadcastIfHost(get);
       return;
     }
 
@@ -1323,31 +1399,25 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     }
 
     // Process the trade!
-    const { fromPlayerId, toPlayerId, offerMoney, offerProperties, requestMoney, requestProperties } = activeTradeOffer;
+    // La situation a pu changer depuis la proposition.
+    const error = validateTrade(activeTradeOffer, players, board);
+    if (error) {
+      set({ activeTradeOffer: null, lastEvent: { type: 'error', message: `Échange annulé : ${error}`, emoji: '⚠️' } });
+      broadcastIfHost(get);
+      return;
+    }
+    const { fromPlayerId, toPlayerId, offerMoney, requestMoney } = activeTradeOffer;
     
     const newPlayers = [...players];
     const fromIdx = newPlayers.findIndex(p => p.id === fromPlayerId);
     const toIdx = newPlayers.findIndex(p => p.id === toPlayerId);
-
-    if (fromIdx === -1 || toIdx === -1) {
-      set({ activeTradeOffer: null });
-      return;
-    }
 
     // Money transfer
     newPlayers[fromIdx] = { ...newPlayers[fromIdx], balance: newPlayers[fromIdx].balance - offerMoney + requestMoney };
     newPlayers[toIdx] = { ...newPlayers[toIdx], balance: newPlayers[toIdx].balance + offerMoney - requestMoney };
 
     // Properties transfer
-    const newBoard = { ...board };
-    
-    offerProperties.forEach(pid => {
-      if (newBoard[pid]) newBoard[pid] = { ...newBoard[pid], ownerId: toPlayerId };
-    });
-    
-    requestProperties.forEach(pid => {
-      if (newBoard[pid]) newBoard[pid] = { ...newBoard[pid], ownerId: fromPlayerId };
-    });
+    const newBoard = applyTradeToBoard(activeTradeOffer, board);
 
     set({
       players: newPlayers,
@@ -1355,6 +1425,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       activeTradeOffer: null,
       lastEvent: { type: 'info', message: `${newPlayers[fromIdx].name} et ${newPlayers[toIdx].name} ont conclu un échange !`, emoji: '🤝' }
     });
+    closeDebtIfPaid();
     broadcastIfHost(get);
   },
 
@@ -1391,18 +1462,27 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   // handleBankruptcy — Gestion complète de la faillite
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  handleBankruptcy: (bankruptPlayerId: string, creditorId: string | null) => {
-    const { players, board } = get();
-    
-    // 1. Marquer le joueur comme en faillite
-    const newPlayers = players.map(p => 
-      p.id === bankruptPlayerId 
-        ? { ...p, isBankrupt: true, balance: 0 } 
-        : p
-    );
-
+  handleBankruptcy: (bankruptPlayerId: string, creditor: string | null) => {
+    const { players, board, currentPlayerIndex, turnPhase, debtCreditorId, activeTradeOffer } = get();
+    if (turnPhase === 'GAME_OVER') return;
     const bankruptPlayer = players.find(p => p.id === bankruptPlayerId);
-    const bankruptName = bankruptPlayer?.name || 'Joueur';
+    if (!bankruptPlayer || bankruptPlayer.isBankrupt) return;
+
+    // Abandonner pendant une dette profite au créancier, pas à la banque.
+    const isDebtor = turnPhase === 'IN_DEBT' && players[currentPlayerIndex].id === bankruptPlayerId;
+    const creditorId = creditor ?? (isDebtor ? debtCreditorId : null);
+
+    // 1. Marquer la faillite. Le créancier a déjà reçu la somme entière : on lui
+    // retire ce que le débiteur n'a pas pu payer.
+    const newPlayers = players.map(p => {
+      if (p.id === bankruptPlayerId) return { ...p, isBankrupt: true, balance: 0 };
+      if (p.id === creditorId) return { ...p, balance: Math.max(0, p.balance + bankruptPlayer.balance) };
+      return p;
+    });
+    const bankruptName = bankruptPlayer.name;
+    const involved = activeTradeOffer
+      && [activeTradeOffer.fromPlayerId, activeTradeOffer.toPlayerId].includes(bankruptPlayerId);
+    set({ debtCreditorId: null, ...(involved && { activeTradeOffer: null }) });
 
     // 2. Transférer ou libérer les propriétés
     const newBoard = { ...board };
@@ -1413,7 +1493,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
           newBoard[spaceId] = { ...newBoard[spaceId], ownerId: creditorId };
         } else {
           // Faillite par taxe/banque → les propriétés reviennent à la banque
-          newBoard[spaceId] = { ...newBoard[spaceId], ownerId: null, houseCount: 0 };
+          newBoard[spaceId] = { ...newBoard[spaceId], ownerId: null, houseCount: 0, isMortgaged: false };
         }
       }
     }
@@ -1425,21 +1505,9 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     if (activePlayers.length <= 1 || activeHumans.length === 0) {
       // ── VICTOIRE OU FIN DE PARTIE ──
       // Un seul joueur reste, ou plus aucun joueur humain
-      get().clearTurnTimeout();
-      const winner = activePlayers.length === 1 ? activePlayers[0] : null;
-      set({
-        players: newPlayers,
-        board: newBoard,
-        turnPhase: 'GAME_OVER',
-        lastEvent: { 
-          type: 'victory', 
-          message: winner 
-            ? `🏆 ${winner.name} remporte la partie !`
-            : 'La partie est terminée (plus aucun humain) !', 
-          emoji: '👑' 
-        },
-      });
-      broadcastIfHost(get);
+      set({ players: newPlayers, board: newBoard });
+      const winner = richest();
+      endGame(winner, `${winner?.name || '?'} remporte la partie !`, '👑');
     } else {
       // Le jeu continue — afficher la notification de faillite
       const creditorName = creditorId 
@@ -1457,17 +1525,41 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       });
       
       // Si c'est le tour du joueur qui vient de faire faillite/d'abandonner, on passe le tour
-      const { currentPlayerIndex } = get();
       if (players[currentPlayerIndex].id === bankruptPlayerId) {
-        get().endTurn();
+        // Laisse le temps de lire l'annonce (useBotLogic enchaîne sur endTurn).
+        get().clearTurnTimeout();
+        set({ turnPhase: 'END_OF_TURN' });
+        broadcastIfHost(get);
       } else {
         broadcastIfHost(get);
       }
     }
   },
 
+  /** Vend et hypothèque automatiquement de quoi couvrir la dette du joueur courant. */
+  settleDebt: () => {
+    const { turnPhase, players, currentPlayerIndex, board, networkRole } = get();
+    if (turnPhase !== 'IN_DEBT') return;
+    if (networkRole === 'client') {
+      NetworkManager.sendMessage({ type: 'REQUEST_SETTLE_DEBT' });
+      return;
+    }
+    const player = players[currentPlayerIndex];
+    const result = autoLiquidate(player, board);
+    set({
+      players: players.map(p => (p.id === player.id ? { ...p, balance: result.balance } : p)),
+      board: result.board,
+      lastEvent: { type: 'sell', message: `${player.name} vend ou hypothèque pour payer sa dette`, emoji: '🏦' },
+    });
+    if (result.balance < 0) {
+      get().handleBankruptcy(player.id, null);
+      return;
+    }
+    closeDebtIfPaid();
+    broadcastIfHost(get);
+  },
+
   clearEvent: () => {
-    const { networkRole } = get();
     // clearEvent is UI only, no need to broadcast, just clear local state
     set({ lastEvent: null });
   },
@@ -1475,7 +1567,8 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
   handleTimeout: () => {
     const { turnPhase, networkRole, currentPlayerIndex, players } = get();
     if (networkRole === 'client') return; // Host handles timeouts
-    if (turnPhase === 'GAME_OVER') return;
+    // Seules les phases qui attendent une action du joueur comptent comme inactivité
+    if (!['WAITING_FOR_DICE', 'WAITING_FOR_DECISION', 'IN_JAIL_DECISION', 'IN_DEBT'].includes(turnPhase)) return;
     
     const currentPlayer = players[currentPlayerIndex];
     if (!currentPlayer || currentPlayer.isBot) return;
@@ -1493,16 +1586,9 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     
     // Check if player has 3 consecutive timeouts
     if (newPlayers[playerIndex].consecutiveTimeouts >= 3) {
-      // Player is bankrupt due to inactivity
+      set({ players: newPlayers });
+      addLog('⏰', `${currentPlayer.name} éliminé pour inactivité`, 'bankrupt');
       get().handleBankruptcy(currentPlayer.id, null);
-      set({ 
-        players: newPlayers,
-        lastEvent: {
-          type: 'bankruptcy',
-          message: `${currentPlayer.name} éliminé pour inactivité (3 timeouts)`,
-          emoji: '⏰'
-        }
-      });
       return;
     }
     
@@ -1516,9 +1602,10 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     if (turnPhase === 'WAITING_FOR_DICE') get().rollDice(false); // Auto roll, don't reset timeouts
     else if (turnPhase === 'WAITING_FOR_DECISION') get().skipPurchase(false);
     else if (turnPhase === 'IN_JAIL_DECISION') get().rollForJailBreak(false);
+    else if (turnPhase === 'IN_DEBT') get().settleDebt();
   },
 
-  startTurnTimeout: () => {
+  startTurnTimeout: (durationMs = TURN_TIMEOUT_MS) => {
     const { networkRole, currentPlayerIndex, players } = get();
     
     // Clients don't manage timeouts — host handles them
@@ -1527,7 +1614,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       if (currentPlayer?.isBot) {
         set({ turnTimeRemaining: null });
       } else {
-        set({ turnTimeRemaining: TURN_TIMEOUT_MS });
+        set({ turnTimeRemaining: durationMs });
       }
       return;
     }
@@ -1552,12 +1639,12 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
     // Record start time and set initial remaining time
     turnTimeoutStart = Date.now();
-    set({ turnTimeRemaining: TURN_TIMEOUT_MS });
+    set({ turnTimeRemaining: durationMs });
     
-    // Update timer every 100ms
+    // L'affichage est en secondes : inutile de redessiner (ou d'émettre) plus souvent
     turnUpdateInterval = setInterval(() => {
       const elapsed = Date.now() - turnTimeoutStart;
-      const remaining = Math.max(0, TURN_TIMEOUT_MS - elapsed);
+      const remaining = Math.max(0, Math.round((durationMs - elapsed) / 1000) * 1000);
       set({ turnTimeRemaining: remaining });
       
       // Broadcast timer update to clients (host only)
@@ -1572,16 +1659,15 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
         clearInterval(turnUpdateInterval);
         turnUpdateInterval = null;
       }
-    }, 100);
+    }, 1000);
     
-    // Set new timeout for 15 seconds
-    turnTimeoutTimer = setTimeout(() => {
+        turnTimeoutTimer = setTimeout(() => {
       if (turnUpdateInterval) {
         clearInterval(turnUpdateInterval);
         turnUpdateInterval = null;
       }
       get().handleTimeout();
-    }, TURN_TIMEOUT_MS);
+    }, durationMs);
   },
 
   clearTurnTimeout: () => {

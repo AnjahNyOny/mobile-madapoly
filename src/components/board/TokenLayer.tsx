@@ -9,6 +9,7 @@ import Animated, {
   runOnJS,
   Easing,
 } from 'react-native-reanimated';
+import { TOKEN_IMAGES } from '../../constants/tokens';
 import { useGameStore } from '../../store/useGameStore';
 import { getTileCenter } from '../../utils/mathHelpers';
 import { COLORS } from '../../styles/theme';
@@ -31,61 +32,6 @@ const MAX_ANIMATED_STEPS = 12; // beyond this, levitate directly (avoid very lon
 
 // Distinct player colors inspired by the Malagasy palette
 const PLAYER_COLORS = ['#E10214', '#0069AF', '#1FB25A', '#FEDB01'];
-
-const TOKEN_IMAGES: Record<string, any> = {
-  'lemur-madagascar': require('../../../assets/images/tokens/lemur-madagascar.png'),
-  'cow':              require('../../../assets/images/tokens/cow.png'),
-  'chameleon':        require('../../../assets/images/tokens/chameleon.png'),
-  'crocodile':        require('../../../assets/images/tokens/crocodile.png'),
-  'eagle':            require('../../../assets/images/tokens/eagle.png'),
-  'lion':             require('../../../assets/images/tokens/lion.png'),
-  'turtle':           require('../../../assets/images/tokens/turtle.png'),
-  'frog':             require('../../../assets/images/tokens/frog.png'),
-  'angler-fish':      require('../../../assets/images/tokens/angler-fish.png'),
-  'anteater':         require('../../../assets/images/tokens/anteater.png'),
-  'baboon':           require('../../../assets/images/tokens/baboon.png'),
-  'bear':             require('../../../assets/images/tokens/bear.png'),
-  'beaver':           require('../../../assets/images/tokens/beaver.png'),
-  'bee':              require('../../../assets/images/tokens/bee.png'),
-  'bison':            require('../../../assets/images/tokens/bison.png'),
-  'boar':             require('../../../assets/images/tokens/boar.png'),
-  'butterfly':        require('../../../assets/images/tokens/butterfly.png'),
-  'capybara':         require('../../../assets/images/tokens/capybara.png'),
-  'cat':              require('../../../assets/images/tokens/cat.png'),
-  'chimpanzee':       require('../../../assets/images/tokens/chimpanzee.png'),
-  'crab':             require('../../../assets/images/tokens/crab.png'),
-  'deer':             require('../../../assets/images/tokens/deer.png'),
-  'dolphin':          require('../../../assets/images/tokens/dolphin.png'),
-  'dove':             require('../../../assets/images/tokens/dove.png'),
-  'elephant':         require('../../../assets/images/tokens/elephant.png'),
-  'fennec':           require('../../../assets/images/tokens/fennec.png'),
-  'fox':              require('../../../assets/images/tokens/fox.png'),
-  'goat':             require('../../../assets/images/tokens/goat.png'),
-  'goldfish':         require('../../../assets/images/tokens/goldfish.png'),
-  'guinea-pig':       require('../../../assets/images/tokens/guinea-pig.png'),
-  'hedgehog':         require('../../../assets/images/tokens/hedgehog.png'),
-  'hippopotamus':     require('../../../assets/images/tokens/hippopotamus.png'),
-  'horse':            require('../../../assets/images/tokens/horse.png'),
-  'hyena':            require('../../../assets/images/tokens/hyena.png'),
-  'kangaroo':         require('../../../assets/images/tokens/kangaroo.png'),
-  'koala':            require('../../../assets/images/tokens/koala.png'),
-  'llama':            require('../../../assets/images/tokens/llama.png'),
-  'mouse':            require('../../../assets/images/tokens/mouse.png'),
-  'owl':              require('../../../assets/images/tokens/owl.png'),
-  'panda-bear-panda': require('../../../assets/images/tokens/panda-bear-panda.png'),
-  'penguin-bird':     require('../../../assets/images/tokens/penguin-bird.png'),
-  'pig':              require('../../../assets/images/tokens/pig.png'),
-  'rabbit':           require('../../../assets/images/tokens/rabbit.png'),
-  'raccoon':          require('../../../assets/images/tokens/raccoon.png'),
-  'shark':            require('../../../assets/images/tokens/shark.png'),
-  'sheep':            require('../../../assets/images/tokens/sheep.png'),
-  'sloth':            require('../../../assets/images/tokens/sloth.png'),
-  'snake':            require('../../../assets/images/tokens/snake.png'),
-  'spider':           require('../../../assets/images/tokens/spider.png'),
-  'squirrel':         require('../../../assets/images/tokens/squirrel.png'),
-  'tiger':            require('../../../assets/images/tokens/tiger.png'),
-  'wolf':             require('../../../assets/images/tokens/wolf.png'),
-};
 
 // ─── PLAYER TOKEN COMPONENT ───
 interface PlayerTokenProps {

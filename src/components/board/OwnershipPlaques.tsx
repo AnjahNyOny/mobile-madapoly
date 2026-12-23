@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
   },
   plaqueText: {
     color: '#FFF',
-    fontSize: 8,
+    fontSize: 9,
     fontFamily: 'Inter_900Black',
     textAlign: 'center',
     letterSpacing: -0.3,

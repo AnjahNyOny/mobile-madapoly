@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import { useGameStore } from '../../store/useGameStore';
 import { BoardSpace } from '../../constants';
-import { TileLayout } from '../../utils/mathHelpers';
+import { SIDE_TILE_WIDTH, TileLayout } from '../../utils/mathHelpers';
 
 interface SpaceTileProps {
   space: BoardSpace;
@@ -23,6 +23,18 @@ const BG_COLORS: Record<string, string> = {
   'railroad':        '#FAFAFA',
   'utility':         '#E8F5E9',
   'property':        '#FEFEFE',
+};
+
+/** Largeur approximative d'un texte en Inter Bold, en multiples de la taille de police. */
+const textEm = (text: string) =>
+  [...text].reduce((sum, c) => sum + (/[mwMW]/.test(c) ? 0.92 : /[A-ZÉ]/.test(c) ? 0.72 : /[itrljfI' -]/.test(c) ? 0.4 : 0.62), 0);
+
+/** Plus grande taille à laquelle le nom tient sur deux lignes, sans mot coupé. */
+const fitFontSize = (name: string, width: number, max: number) => {
+  const words = name.split(' ');
+  const twoLineWidths = words.slice(1).map((_, i) =>
+    Math.max(textEm(words.slice(0, i + 1).join(' ')), textEm(words.slice(i + 1).join(' '))));
+  return Math.min(max, width / Math.min(textEm(name), ...twoLineWidths));
 };
 
 /**
@@ -63,10 +75,10 @@ export const SpaceTile = React.memo(({ space, layout }: SpaceTileProps) => {
     
     let content = null;
     if (houseCount === 5) {
-      content = <View style={[styles.building, styles.hotel, isVertical && styles.buildingVertical]} />;
+      content = <View style={[styles.building, styles.hotel, isVertical && styles.hotelVertical]} />;
     } else if (houseCount > 0) {
       content = Array.from({ length: houseCount }).map((_, i) => (
-        <View key={i} style={[styles.building, styles.house, isVertical && styles.buildingVertical]} />
+        <View key={i} style={[styles.building, styles.house]} />
       ));
     }
 
@@ -98,12 +110,15 @@ export const SpaceTile = React.memo(({ space, layout }: SpaceTileProps) => {
   };
 
   // Font sizes & icon size (proportional to tile dimensions)
-  const nameFontSize = isCorner ? 11 : 7;
-  const priceFontSize = isCorner ? 9 : 6;
+  const isSideways = !isCorner && (side === 'left' || side === 'right');
+  const textWidth = width * (hasColor && isSideways ? 1 - STRIP_RATIO : 1) - 6;
+  const nameFontSize = fitFontSize(space.name, textWidth, SIDE_TILE_WIDTH * (isCorner ? 0.18 : 0.16));
+  const priceFontSize = SIDE_TILE_WIDTH * 0.135;
   const iconRatio =
     space.id === '10' ? 0.95   // Prison (fills tile, no text)
-    : ['20', '30'].includes(space.id) ? 0.80   // Top corners
+    : ['20', '30'].includes(space.id) ? 0.72   // Top corners
     : space.id === '25' ? 0.85   // Posy-posy
+    : isSideways ? 0.50   // Case basse : laisse la place au texte
     : 0.60;
   const iconSize = Math.min(width, height) * iconRatio;
 
@@ -139,6 +154,7 @@ export const SpaceTile = React.memo(({ space, layout }: SpaceTileProps) => {
               isMortgaged && { textDecorationLine: 'line-through' }
             ]}
             numberOfLines={2}
+            allowFontScaling={false}
             adjustsFontSizeToFit
             minimumFontScale={0.5}
           >
@@ -146,7 +162,7 @@ export const SpaceTile = React.memo(({ space, layout }: SpaceTileProps) => {
           </Text>
         )}
         {space.price !== undefined && (
-          <Text style={[styles.tilePrice, { fontSize: priceFontSize }]}>
+          <Text style={[styles.tilePrice, { fontSize: priceFontSize }]} allowFontScaling={false}>
             {space.price} AR
           </Text>
         )}
@@ -174,28 +190,28 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   tilePrice: {
-    color: '#555555',
-    fontFamily: 'Inter_400Regular',
+    color: '#333333',
+    fontFamily: 'Inter_600SemiBold',
     textAlign: 'center',
     marginTop: 1,
   },
   building: {
-    borderWidth: 0.5,
-    borderColor: 'rgba(0,0,0,0.5)',
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
     borderRadius: 1,
   },
   house: {
     backgroundColor: '#1FB25A', // Monopoly green
-    width: 6,
-    height: 6,
+    width: 9,
+    height: 9,
   },
   hotel: {
     backgroundColor: '#E10214', // Monopoly red
-    width: 14,
-    height: 6,
+    width: 22,
+    height: 11,
   },
-  buildingVertical: {
-    width: 6,
-    height: 6,
-  }
+  hotelVertical: {
+    width: 11,
+    height: 22,
+  },
 });

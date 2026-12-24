@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import Animated, {
   useSharedValue,
@@ -23,16 +23,12 @@ import { useGameSounds } from '../hooks/useGameSounds';
 import { useGameHaptics } from '../hooks/useGameHaptics';
 import { usePauseInBackground } from '../hooks/useSoloPause';
 import { cameraFocus } from '../utils/camera';
-import { COLORS, FONTS, RADIUS } from '../styles/theme';
+import { COLORS } from '../styles/theme';
 
 const HALF_BOARD = BOARD_SIZE / 2;
 /** Table visible autour du plateau. */
 const TABLE_PADDING = BOARD_SIZE * 0.45;
 const TOTAL_SIZE = BOARD_SIZE + TABLE_PADDING * 2;
-/** Le lamba dépasse largement : aucun bord visible, même sur un écran très large. */
-const CLOTH_SIZE = TOTAL_SIZE + BOARD_SIZE * 2;
-/** Dans l'image du cadre, le plateau couvre 1100 unités sur 1300. */
-const FRAME_SIZE = BOARD_SIZE * (1300 / 1100);
 const MAX_ZOOM = 1.7;
 /** Part du chemin centre → pion parcourue par la caméra : montre moins de table au bord. */
 const LEAN_X = 0.88;
@@ -72,7 +68,7 @@ export const GameScreen = () => {
 
   // ── Caméra ──
   const { view, isWide } = useGameLayout();
-  const fitZoom = (Math.min(view.width, view.height) * 0.98) / FRAME_SIZE;
+  const fitZoom = (Math.min(view.width, view.height) * 0.94) / (BOARD_SIZE + 24);
   const defaultMode = isWide ? OVERVIEW : FOLLOW;
 
   const mode = useSharedValue(defaultMode);
@@ -206,7 +202,7 @@ export const GameScreen = () => {
       <GestureDetector gesture={boardGesture}>
         <View style={StyleSheet.absoluteFill} collapsable={false}>
           <Animated.View style={[styles.boardWrapper, boardStyle]}>
-            <Table />
+            <TableMotif />
             <View style={styles.boardInner}>
               <BoardLayer />
               <TokenLayer />
@@ -218,7 +214,7 @@ export const GameScreen = () => {
       {isSpectator ? (
         <>
           <View style={styles.spectatorBanner}>
-            <Icon name="eye" size={18} color={COLORS.ink} />
+            <Icon name="eye" size={18} color={COLORS.gold} />
             <Text style={styles.spectatorBannerText}>Mode spectateur</Text>
           </View>
           <TouchableOpacity style={styles.overviewButton} onPress={toggleOverview} activeOpacity={0.8} accessibilityRole="button">
@@ -232,18 +228,33 @@ export const GameScreen = () => {
   );
 };
 
-/** Lamba hoany étendu sous le plateau : champ de motifs, cadre et proverbe. */
-const Table = React.memo(() => (
-  <>
-    <Image source={require('../../assets/images/table/cloth.webp')} style={styles.cloth} resizeMode="repeat" />
-    <Image source={require('../../assets/images/table/frame.webp')} style={styles.frame} />
-  </>
-));
+/** Losanges emboîtés gravés dans la table, comme sur les boiseries zafimaniry. */
+const TableMotif = React.memo(() => {
+  const cells = 6;
+  const step = TOTAL_SIZE / cells;
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      {Array.from({ length: cells * cells }, (_, i) => (
+        <View
+          key={i}
+          style={[styles.motif, {
+            left: (i % cells) * step + step * 0.2,
+            top: Math.floor(i / cells) * step + step * 0.2,
+            width: step * 0.6,
+            height: step * 0.6,
+          }]}
+        >
+          <View style={styles.motifInner} />
+        </View>
+      ))}
+    </View>
+  );
+});
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.cloth,
+    backgroundColor: COLORS.table,
     overflow: 'hidden',
   },
   boardWrapper: {
@@ -258,18 +269,28 @@ const styles = StyleSheet.create({
     width: BOARD_SIZE,
     height: BOARD_SIZE,
   },
-  cloth: { position: 'absolute', top: -BOARD_SIZE, left: -BOARD_SIZE, width: CLOTH_SIZE, height: CLOTH_SIZE },
-  frame: { position: 'absolute', top: (TOTAL_SIZE - FRAME_SIZE) / 2, left: (TOTAL_SIZE - FRAME_SIZE) / 2, width: FRAME_SIZE, height: FRAME_SIZE },
+  motif: {
+    position: 'absolute',
+    padding: '16%',
+    borderWidth: 5,
+    borderColor: COLORS.tableMotif,
+    transform: [{ rotate: '45deg' }],
+  },
+  motifInner: {
+    flex: 1,
+    borderWidth: 5,
+    borderColor: COLORS.tableMotif,
+  },
   overviewButton: {
     position: 'absolute',
     top: 60,
     right: 12,
     width: 48,
     height: 48,
-    borderRadius: RADIUS,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.paper,
+    backgroundColor: COLORS.surface,
   },
   spectatorBanner: {
     position: 'absolute',
@@ -278,14 +299,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.paper,
-    borderRadius: RADIUS,
+    backgroundColor: COLORS.surface,
+    borderRadius: 20,
     paddingHorizontal: 18,
     paddingVertical: 10,
   },
   spectatorBannerText: {
-    color: COLORS.ink,
-    fontFamily: FONTS.bold,
-    fontSize: 18,
+    color: COLORS.white,
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 14,
   },
 });

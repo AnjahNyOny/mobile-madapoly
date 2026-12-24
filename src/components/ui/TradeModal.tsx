@@ -1,14 +1,13 @@
+import { Icon } from './Icon';
 import React, { useState, useMemo } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, TextInput } from 'react-native';
+import { StyleSheet, View, Text, Modal, TouchableOpacity, ScrollView, TextInput, Image } from 'react-native';
 
 import { useSoloPause } from '../../hooks/useSoloPause';
+import { TOKEN_IMAGES } from '../../constants/tokens';
 import { useGameStore } from '../../store/useGameStore';
-import { COLORS, FONTS, RADIUS } from '../../styles/theme';
-import { playerColor } from '../../constants/players';
-import { getSpace } from '../../engine/rules';
-import { formatCurrency } from '../../utils/mathHelpers';
-import { MiniDeed } from './DeedCard';
-import { Button, Sheet, TokenDisc } from './kit';
+import { COLORS, BORDER_RADIUS } from '../../styles/theme';
+import { STATIC_BOARD } from '../../constants';
+import { TradeOffer } from '../../types';
 
 interface TradeModalProps {
   visible: boolean;
@@ -128,111 +127,340 @@ export const TradeModal = ({ visible, onClose, onCounterOffer }: TradeModalProps
     const fromP = players.find(p => p.id === activeTradeOffer.fromPlayerId);
     const toP = players.find(p => p.id === activeTradeOffer.toPlayerId);
 
-    const { offerMoney: gives, offerProperties: givesDeeds, requestMoney: asks, requestProperties: asksDeeds } = activeTradeOffer;
+    const renderTradeDetails = () => (
+      <View style={styles.tradeDetails}>
+        <View style={styles.tradeSide}>
+          <Text style={styles.sideTitle}>{fromP?.name} offre :</Text>
+          <Text style={styles.moneyText}>{activeTradeOffer.offerMoney} AR</Text>
+          {activeTradeOffer.offerProperties.map(pid => {
+            const sp = STATIC_BOARD.find(s => s.id === pid);
+            return <Text key={pid} style={styles.propText}>- {sp?.name}</Text>;
+          })}
+        </View>
+        <View style={styles.dividerVertical} />
+        <View style={styles.tradeSide}>
+          <Text style={styles.sideTitle}>{fromP?.name} demande :</Text>
+          <Text style={styles.moneyText}>{activeTradeOffer.requestMoney} AR</Text>
+          {activeTradeOffer.requestProperties.map(pid => {
+            const sp = STATIC_BOARD.find(s => s.id === pid);
+            return <Text key={pid} style={styles.propText}>- {sp?.name}</Text>;
+          })}
+        </View>
+      </View>
+    );
+
     return (
-      <Sheet
-        title={amITarget ? `${fromP?.name} vous propose un échange` : `Offre envoyée à ${toP?.name}`}
-        footer={amITarget ? (
-          <>
-            <Button style={styles.fill} label="Refuser" onPress={() => respondToTrade(false)} />
-            <Button style={styles.fill} label="Contre-offre" onPress={handleCounterOffer} />
-            <Button style={styles.fill} kind="primary" label="Accepter" onPress={() => respondToTrade(true)} />
-          </>
-        ) : <Button style={styles.fill} label="Annuler l'offre" onPress={cancelTrade} />}
-      >
-        <TradeSide title={amITarget ? 'Vous recevez' : 'Vous donnez'} money={gives} deeds={givesDeeds} />
-        <View style={styles.divider} />
-        <TradeSide title={amITarget ? 'Vous donnez' : 'Vous recevez'} money={asks} deeds={asksDeeds} />
-      </Sheet>
+      <Modal visible transparent animationType="fade">
+        <View style={styles.overlay}>
+          <View style={styles.modal}>
+            <Text style={styles.title}>Proposition d'Échange</Text>
+            {renderTradeDetails()}
+
+            {amITarget && (
+              <View style={styles.actionButtons}>
+                <TouchableOpacity style={[styles.btn, styles.btnReject]} onPress={() => respondToTrade(false)}>
+                  <Text style={styles.btnText}>Refuser</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[styles.btn, styles.btnCounter]} onPress={handleCounterOffer}>
+                  <Text style={styles.btnText}>Contre-offre</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[styles.btn, styles.btnAccept]} onPress={() => respondToTrade(true)}>
+                  <Text style={styles.btnText}>Accepter</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {amIProposer && (
+              <View style={styles.actionButtons}>
+                <TouchableOpacity style={[styles.btn, styles.btnReject]} onPress={() => cancelTrade()}>
+                  <Text style={styles.btnText}>Annuler l'offre</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
     );
   }
 
   // ── RENDER CREATE MODE ──
   if (!visible) return null;
 
-  if (!targetPlayer) {
-    return (
-      <Sheet title="Échanger avec" onClose={handleClose} width={380}>
-        <View style={styles.list}>
-          {players.map((p, i) => p.id !== localPlayerId && !p.isBankrupt && (
-            <TouchableOpacity key={p.id} style={styles.player} onPress={() => setSelectedTargetId(p.id)} activeOpacity={0.7} accessibilityRole="button">
-              <TokenDisc avatar={p.avatar} isBot={p.isBot} color={playerColor(i)} size={44} />
-              <Text style={styles.playerName}>{p.name}</Text>
-              <Text style={styles.playerMoney}>{formatCurrency(p.balance)}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </Sheet>
-    );
-  }
-
   return (
-    <Sheet
-      title={`Échange avec ${targetPlayer.name}`}
-      onClose={handleClose}
-      footer={<><Button style={styles.fill} label="Annuler" onPress={handleClose} /><Button style={styles.fill} kind="primary" label="Proposer" onPress={handlePropose} /></>}
-    >
-      <OfferBuilder title="Vous donnez" max={localPlayer?.balance ?? 0} money={offerMoney} onMoney={setOfferMoney}
-        owned={myProperties} selected={offerProperties} onToggle={id => toggleProperty(id, true)} />
-      <View style={styles.divider} />
-      <OfferBuilder title={`${targetPlayer.name} donne`} max={targetPlayer.balance} money={requestMoney} onMoney={setRequestMoney}
-        owned={targetProperties} selected={requestProperties} onToggle={id => toggleProperty(id, false)} />
-    </Sheet>
+    <Modal visible transparent animationType="slide">
+      <View style={styles.overlay}>
+        <View style={styles.modalCreate}>
+          <Text style={styles.title}>Nouvel Échange</Text>
+
+          {/* Select Target Player */}
+          {!selectedTargetId ? (
+            <View style={styles.stepContainer}>
+              <Text style={styles.stepTitle}>Choisir un joueur :</Text>
+              {players.filter(p => p.id !== localPlayerId && !p.isBankrupt).map(p => (
+                <TouchableOpacity key={p.id} style={styles.playerBtn} onPress={() => setSelectedTargetId(p.id)}>
+                  {TOKEN_IMAGES[p.avatar]
+                    ? <Image source={TOKEN_IMAGES[p.avatar]} style={{ width: 24, height: 24, resizeMode: 'contain', marginRight: 8 }} />
+                    : <Icon name="account" size={20} style={{ marginRight: 6 }} />
+                  }
+                  <Text style={styles.playerBtnText}>{p.name}</Text>
+                </TouchableOpacity>
+              ))}
+              <TouchableOpacity style={[styles.btn, styles.btnCancel]} onPress={handleClose}>
+                <Text style={styles.btnText}>Fermer</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <ScrollView style={styles.tradeBuilder} contentContainerStyle={{ paddingBottom: 20 }}>
+              <Text style={styles.stepTitle}>Échange avec {targetPlayer?.name}</Text>
+
+              {/* My Offer */}
+              <View style={styles.offerSection}>
+                <Text style={styles.sectionTitle}>Je propose :</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Argent à offrir (AR)"
+                  keyboardType="numeric"
+                  value={offerMoney}
+                  onChangeText={setOfferMoney}
+                />
+                <Text style={styles.subLabel}>Mes Propriétés :</Text>
+                <View style={styles.propsContainer}>
+                  {myProperties.length === 0 && <Text style={styles.emptyText}>Aucune propriété</Text>}
+                  {myProperties.map(pid => {
+                    const sp = STATIC_BOARD.find(s => s.id === pid);
+                    const isSelected = offerProperties.includes(pid);
+                    return (
+                      <TouchableOpacity 
+                        key={pid} 
+                        style={[styles.propChip, isSelected && styles.propChipSelected]}
+                        onPress={() => toggleProperty(pid, true)}
+                      >
+                        <Text style={[styles.propChipText, isSelected && styles.propChipTextSelected]}>
+                          {sp?.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={styles.dividerHorizontal} />
+
+              {/* What I want */}
+              <View style={styles.offerSection}>
+                <Text style={styles.sectionTitle}>Je demande :</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Argent demandé (AR)"
+                  keyboardType="numeric"
+                  value={requestMoney}
+                  onChangeText={setRequestMoney}
+                />
+                <Text style={styles.subLabel}>Ses Propriétés :</Text>
+                <View style={styles.propsContainer}>
+                  {targetProperties.length === 0 && <Text style={styles.emptyText}>Aucune propriété</Text>}
+                  {targetProperties.map(pid => {
+                    const sp = STATIC_BOARD.find(s => s.id === pid);
+                    const isSelected = requestProperties.includes(pid);
+                    return (
+                      <TouchableOpacity 
+                        key={pid} 
+                        style={[styles.propChip, isSelected && styles.propChipSelected]}
+                        onPress={() => toggleProperty(pid, false)}
+                      >
+                        <Text style={[styles.propChipText, isSelected && styles.propChipTextSelected]}>
+                          {sp?.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={styles.actionButtons}>
+                <TouchableOpacity style={[styles.btn, styles.btnCancel]} onPress={handleClose}>
+                  <Text style={styles.btnText}>Annuler</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[styles.btn, styles.btnAccept]} onPress={handlePropose}>
+                  <Text style={styles.btnText}>Proposer</Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          )}
+        </View>
+      </View>
+    </Modal>
   );
 };
 
-/** Ce qu'un joueur met dans l'échange reçu ou envoyé. */
-const TradeSide = ({ title, money, deeds }: { title: string; money: number; deeds: string[] }) => (
-  <View>
-    <Text style={styles.sideTitle}>{title}</Text>
-    {money > 0 && <Text style={styles.money}>{formatCurrency(money)}</Text>}
-    {money === 0 && deeds.length === 0 && <Text style={styles.empty}>Rien</Text>}
-    <View style={styles.deeds}>
-      {deeds.map(id => <MiniDeed key={id} space={getSpace(id)!} width={84} />)}
-    </View>
-  </View>
-);
-
-/** Choix de l'argent et des titres d'un côté de l'échange. */
-const OfferBuilder = ({ title, max, money, onMoney, owned, selected, onToggle }: {
-  title: string; max: number; money: string; onMoney: (value: string) => void;
-  owned: string[]; selected: string[]; onToggle: (id: string) => void;
-}) => (
-  <View>
-    <Text style={styles.sideTitle}>{title}</Text>
-    <View style={styles.inputRow}>
-      <TextInput
-        style={styles.input}
-        placeholder="0"
-        placeholderTextColor={COLORS.inkSoft}
-        keyboardType="numeric"
-        value={money}
-        onChangeText={onMoney}
-        accessibilityLabel={`${title}, montant en ariary`}
-      />
-      <Text style={styles.empty}>AR, sur {formatCurrency(max)}</Text>
-    </View>
-    <View style={styles.deeds}>
-      {owned.length === 0 && <Text style={styles.empty}>Aucun titre</Text>}
-      {owned.map(id => <MiniDeed key={id} space={getSpace(id)!} width={84} selected={selected.includes(id)} onPress={() => onToggle(id)} />)}
-    </View>
-  </View>
-);
-
 const styles = StyleSheet.create({
-  fill: { flex: 1, paddingHorizontal: 4 },
-  divider: { height: 2, marginVertical: 18, backgroundColor: COLORS.ink },
-  sideTitle: { color: COLORS.ink, fontSize: 21, fontFamily: FONTS.bold },
-  money: { color: COLORS.green, fontSize: 32, fontFamily: FONTS.bold },
-  empty: { color: COLORS.inkSoft, fontSize: 17, fontFamily: FONTS.regular },
-  deeds: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
-  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
-  input: {
-    width: 120, height: 48, paddingHorizontal: 12, borderRadius: RADIUS, borderWidth: 1.5, borderColor: COLORS.ink,
-    color: COLORS.ink, fontSize: 22, fontFamily: FONTS.bold,
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
   },
-  list: { marginVertical: -8 },
-  player: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: COLORS.line },
-  playerName: { flex: 1, color: COLORS.ink, fontSize: 21, fontFamily: FONTS.bold },
-  playerMoney: { color: COLORS.ink, fontSize: 18, fontFamily: FONTS.regular },
+  modal: {
+    width: '100%',
+    maxWidth: 460,
+    backgroundColor: COLORS.paper,
+    borderRadius: BORDER_RADIUS.lg,
+    padding: 20,
+  },
+  modalCreate: {
+    width: '100%',
+    maxWidth: 460,
+    maxHeight: '90%',
+    backgroundColor: COLORS.paper,
+    borderRadius: BORDER_RADIUS.lg,
+    padding: 20,
+  },
+  title: {
+    fontFamily: 'LilitaOne_400Regular',
+    fontSize: 22,
+    color: COLORS.ink,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  tradeDetails: {
+    flexDirection: 'row',
+    backgroundColor: '#F1E3C4',
+    borderRadius: BORDER_RADIUS.md,
+    padding: 15,
+    marginBottom: 20,
+  },
+  tradeSide: {
+    flex: 1,
+  },
+  dividerVertical: {
+    width: 1,
+    backgroundColor: '#E2CFA6',
+    marginHorizontal: 15,
+  },
+  dividerHorizontal: {
+    height: 1,
+    backgroundColor: '#E2CFA6',
+    marginVertical: 15,
+  },
+  sideTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 14,
+    color: '#6B4A38',
+    marginBottom: 8,
+  },
+  moneyText: {
+    fontFamily: 'LilitaOne_400Regular',
+    fontSize: 16,
+    color: COLORS.primary,
+    marginBottom: 5,
+  },
+  propText: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 14,
+    color: COLORS.ink,
+    marginBottom: 2,
+  },
+  actionButtons: {
+    paddingTop: 14,
+    flexDirection: 'row',
+    gap: 10,
+  },
+  btn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: BORDER_RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnReject: { backgroundColor: '#B3261E' },
+  btnAccept: { backgroundColor: COLORS.madaGreen },
+  btnCounter: { backgroundColor: '#B4640F' },
+  btnCancel: { backgroundColor: COLORS.surfaceAlt },
+  btnText: {
+    color: COLORS.white,
+    fontFamily: 'Inter_700Bold',
+    fontSize: 14,
+  },
+  stepContainer: {
+    width: '100%',
+  },
+  stepTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 16,
+    color: COLORS.ink,
+    marginBottom: 15,
+    textAlign: 'center',
+  },
+  playerBtn: {
+    backgroundColor: '#F1E3C4',
+    padding: 15,
+    borderRadius: BORDER_RADIUS.md,
+    marginBottom: 10,
+    alignItems: 'center',
+  },
+  playerBtnText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 16,
+    color: COLORS.ink,
+  },
+  tradeBuilder: {
+    width: '100%',
+  },
+  offerSection: {
+    width: '100%',
+  },
+  sectionTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 16,
+    color: COLORS.ink,
+    marginBottom: 10,
+  },
+  input: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#D8BF90',
+    borderRadius: BORDER_RADIUS.sm,
+    padding: 12,
+    fontFamily: 'Inter_400Regular',
+    fontSize: 16,
+    marginBottom: 15,
+  },
+  subLabel: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 14,
+    color: '#6B4A38',
+    marginBottom: 8,
+  },
+  propsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  emptyText: {
+    fontFamily: 'Inter_400Regular',
+    color: '#7A5C48',
+    fontStyle: 'italic',
+  },
+  propChip: {
+    backgroundColor: '#FFFDF6',
+    borderWidth: 1,
+    borderColor: '#D8BF90',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  propChipSelected: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  propChipText: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 12,
+    color: COLORS.ink,
+  },
+  propChipTextSelected: {
+    color: COLORS.white,
+    fontFamily: 'Inter_700Bold',
+  },
 });

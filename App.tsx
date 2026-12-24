@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect } from 'react';
 import { StyleSheet, View, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useFonts } from '@expo-google-fonts/barlow-condensed/useFonts';
-// Un import par graisse : l'index du paquet embarque toutes les variantes
-import { BarlowCondensed_500Medium } from '@expo-google-fonts/barlow-condensed/500Medium';
-import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
+import { useFonts } from '@expo-google-fonts/inter/useFonts';
+// Un import par graisse : l'index du paquet embarque les 18 variantes (6 Mo)
+import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
+import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
+import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
+import { LilitaOne_400Regular } from '@expo-google-fonts/lilita-one/400Regular';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -28,8 +30,10 @@ export default function App() {
   useEffect(() => startAutoSave(), []);
 
   const [fontsLoaded] = useFonts({
-    BarlowCondensed_500Medium,
-    BarlowCondensed_700Bold,
+    Inter_400Regular,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    LilitaOne_400Regular,
     ...MaterialCommunityIcons.font,
   });
 
@@ -45,8 +49,8 @@ export default function App() {
   }
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: COLORS.cloth }}>
-      <View style={[styles.container, isWide && styles.containerWide]} onLayout={onLayoutRootView}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: COLORS.background }}>
+      <View style={[styles.container, isWide && appScreen === 'game' && styles.containerWide]} onLayout={onLayoutRootView}>
         <StatusBar style="light" />
         {appScreen === 'lobby' ? <LobbyScreen /> : <GameScreen />}
       </View>
@@ -57,8 +61,8 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.cloth,
-    // Web : colonne centrée. Sur ordinateur, le jeu prend toute la fenêtre
+    backgroundColor: COLORS.background,
+    // Web : colonne centrée. Sur ordinateur, la partie prend toute la fenêtre
     ...(Platform.OS === 'web' && { width: '100%', maxWidth: 480, alignSelf: 'center', overflow: 'hidden' }),
   },
   containerWide: { maxWidth: '100%' },

@@ -1,11 +1,22 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
-import { useGameStore } from '../../store/useGameStore';
+import { Icon } from './Icon';
+import React, { useEffect, useState, useRef } from 'react';
+import { StyleSheet, View, Text, TouchableOpacity, Dimensions, ActivityIndicator } from 'react-native';
 import { NetworkManager } from '../../network/NetworkManager';
 import { handleGamePacket } from '../../network/gameMessages';
 import { RELAY_URL } from '../../constants/config';
-import { COLORS, FONTS } from '../../styles/theme';
-import { Button, Sheet } from './kit';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  withSpring,
+  interpolate,
+  Extrapolation,
+  Easing,
+} from 'react-native-reanimated';
+import { useGameStore } from '../../store/useGameStore';
+import { COLORS, BORDER_RADIUS } from '../../styles/theme';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 /**
  * DisconnectModal — Full-screen blocking overlay shown when network
@@ -73,42 +84,293 @@ export const DisconnectModal = () => {
     }
   };
 
+  // ── Animation ──
+  const progress = useSharedValue(0);
+
+  useEffect(() => {
+    if (isVisible) {
+      progress.value = withSpring(1, { damping: 16, stiffness: 120, mass: 0.9 });
+    } else {
+      progress.value = withTiming(0, { duration: 200, easing: Easing.in(Easing.ease) });
+    }
+  }, [isVisible]);
+
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 1], [0, 1], Extrapolation.CLAMP),
+    pointerEvents: progress.value > 0.1 ? 'auto' as const : 'none' as const,
+  }));
+
+  const cardStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: interpolate(progress.value, [0, 1], [80, 0], Extrapolation.CLAMP) },
+      { scale: interpolate(progress.value, [0, 0.5, 1], [0.85, 0.95, 1], Extrapolation.CLAMP) },
+    ],
+    opacity: interpolate(progress.value, [0, 0.3, 1], [0, 1, 1], Extrapolation.CLAMP),
+  }));
+
   if (!isVisible) return null;
 
-  if (isHostGone) {
-    return (
-      <Sheet
-        title="L'hôte a quitté"
-        width={380}
-        footer={<><Button style={styles.fill} label="Quitter" onPress={resetToLobby} /><Button style={styles.fill} kind="primary" label="Continuer" onPress={convertHostToBot} /></>}
-      >
-        <Text style={styles.text}>Vous pouvez continuer la partie : un bot prendra sa place.</Text>
-      </Sheet>
-    );
-  }
-
-  const canRetry = canReconnect && countdown > 0;
   return (
-    <Sheet
-      title="Connexion perdue"
-      width={380}
-      footer={
-        <>
-          <Button style={styles.fill} label="Accueil" onPress={resetToLobby} />
-          {canRetry && <Button style={styles.fill} kind="primary" label={isReconnecting ? 'Connexion…' : 'Reconnecter'} disabled={isReconnecting} onPress={handleReconnect} />}
-        </>
-      }
-    >
-      <Text style={styles.text}>
-        {canRetry ? `L'hôte ne répond plus. Vous pouvez vous reconnecter pendant ${countdown} s.` : "L'hôte ne répond plus. La partie ne peut pas continuer."}
-      </Text>
-      {reconnectError && <Text style={[styles.text, styles.error]}>{reconnectError}</Text>}
-    </Sheet>
+    <>
+      {/* ── Backdrop ── */}
+      <Animated.View style={[styles.backdrop, backdropStyle]} />
+
+      {/* ── Modal Card ── */}
+      <Animated.View style={[styles.modalWrapper, cardStyle]} pointerEvents={isVisible ? 'auto' : 'none'}>
+        <View style={styles.card}>
+          {/* Danger strip */}
+          <View style={[styles.dangerStrip, isHostGone && styles.dangerStripOrange]} />
+
+          {/* Icon */}
+          <Icon name={isHostGone ? 'door-open' : 'access-point-network-off'} style={styles.icon} />
+
+          {/* Title */}
+          <Text style={styles.title}>
+            {isHostGone ? "L'hôte a quitté" : 'Connexion perdue'}
+          </Text>
+
+          {/* Description */}
+          <Text style={styles.description}>
+            {isHostGone
+              ? "L'hôte s'est déconnecté.\nQue souhaitez-vous faire ?"
+              : "La connexion avec l'Hôte a été interrompue.\nLa partie ne peut plus continuer."}
+          </Text>
+
+          {isHostGone ? (
+            /* ── Host gone: two choices ── */
+            <>
+              <View style={styles.statusRow}>
+                <View style={[styles.statusDot, styles.statusDotOrange]} />
+                <Text style={[styles.statusText, styles.statusTextOrange]}>Hôte déconnecté</Text>
+              </View>
+
+              <TouchableOpacity
+                style={[styles.returnButton, styles.continueButton]}
+                onPress={convertHostToBot}
+                activeOpacity={0.85}
+              >
+                <Icon name="robot" style={styles.returnButtonEmoji} />
+                <Text style={styles.returnButtonText}>CONTINUER (BOT)</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.returnButton, styles.quitButton]}
+                onPress={resetToLobby}
+                activeOpacity={0.85}
+              >
+                <Icon name="home" style={styles.returnButtonEmoji} />
+                <Text style={styles.returnButtonText}>QUITTER</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            /* ── Disconnected client ── */
+            <>
+              <View style={styles.statusRow}>
+                <View style={styles.statusDot} />
+                <Text style={styles.statusText}>Hôte inaccessible</Text>
+              </View>
+
+              {canReconnect && countdown > 0 && (
+                <Text style={styles.countdown}>
+                  Reconnexion possible pendant {countdown}s
+                </Text>
+              )}
+
+              {reconnectError && (
+                <Text style={styles.errorText}>{reconnectError}</Text>
+              )}
+
+              {canReconnect && countdown > 0 && (
+                <TouchableOpacity
+                  style={[styles.returnButton, styles.reconnectButton]}
+                  onPress={handleReconnect}
+                  disabled={isReconnecting}
+                  activeOpacity={0.85}
+                >
+                  {isReconnecting
+                    ? <ActivityIndicator color="#FFF" size="small" />
+                    : <>
+                        <Icon name="refresh" style={styles.returnButtonEmoji} />
+                        <Text style={styles.returnButtonText}>RECONNECTER</Text>
+                      </>
+                  }
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity
+                style={[styles.returnButton, canReconnect ? styles.quitButton : undefined]}
+                onPress={resetToLobby}
+                activeOpacity={0.85}
+              >
+                <Icon name="home" style={styles.returnButtonEmoji} />
+                <Text style={styles.returnButtonText}>RETOUR AU LOBBY</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+      </Animated.View>
+    </>
   );
 };
 
 const styles = StyleSheet.create({
-  text: { color: COLORS.ink, fontSize: 19, lineHeight: 25, fontFamily: FONTS.regular },
-  error: { color: COLORS.red, marginTop: 8 },
-  fill: { flex: 1 },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.80)',
+    zIndex: 500,
+  },
+  modalWrapper: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 501,
+    paddingHorizontal: 24,
+  },
+  card: {
+    backgroundColor: '#341A14',
+    borderRadius: 24,
+    width: '100%',
+    maxWidth: 380,
+    overflow: 'hidden',
+    alignItems: 'center',
+    // Premium shadow
+    shadowColor: '#E10214',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35,
+    shadowRadius: 24,
+    elevation: 25,
+    borderWidth: 1,
+    borderColor: 'rgba(225, 2, 20, 0.25)',
+  },
+
+  // ── Danger strip ──
+  dangerStrip: {
+    height: 6,
+    width: '100%',
+    backgroundColor: '#E10214',
+  },
+
+  // ── Icon ──
+  icon: {
+    fontSize: 48,
+    marginTop: 28,
+  },
+
+  // ── Title ──
+  title: {
+    color: COLORS.white,
+    fontSize: 24,
+    fontFamily: 'LilitaOne_400Regular',
+    textAlign: 'center',
+    marginTop: 16,
+    paddingHorizontal: 20,
+  },
+
+  // ── Description ──
+  description: {
+    color: 'rgba(255,255,255,0.55)',
+    fontSize: 14,
+    fontFamily: 'Inter_400Regular',
+    textAlign: 'center',
+    lineHeight: 22,
+    marginTop: 12,
+    paddingHorizontal: 28,
+  },
+
+  // ── Status indicator ──
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 20,
+    backgroundColor: 'rgba(225, 2, 20, 0.12)',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    gap: 8,
+  },
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#E10214',
+  },
+  statusText: {
+    color: '#E10214',
+    fontSize: 13,
+    fontFamily: 'Inter_700Bold',
+  },
+
+  // ── Return button ──
+  returnButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#E10214',
+    paddingVertical: 16,
+    paddingHorizontal: 32,
+    borderRadius: 14,
+    gap: 10,
+    marginTop: 28,
+    marginBottom: 24,
+    marginHorizontal: 20,
+    width: '85%',
+    // Glow
+    shadowColor: '#E10214',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
+    elevation: 10,
+  },
+  returnButtonEmoji: {
+    fontSize: 18,
+  },
+  returnButtonText: {
+    color: COLORS.white,
+    fontSize: 16,
+    fontFamily: 'LilitaOne_400Regular',
+    letterSpacing: 2,
+  },
+
+  // ── Reconnect extras ──
+  countdown: {
+    color: 'rgba(255,240,215,0.62)',
+    fontSize: 13,
+    fontFamily: 'Inter_400Regular',
+    marginTop: 12,
+    textAlign: 'center',
+  },
+  errorText: {
+    color: '#EF4444',
+    fontSize: 13,
+    fontFamily: 'Inter_700Bold',
+    textAlign: 'center',
+    marginTop: 10,
+    paddingHorizontal: 20,
+  },
+  reconnectButton: {
+    backgroundColor: COLORS.madaGreen,
+    shadowColor: COLORS.madaGreen,
+  },
+
+  // ── Host gone variants ──
+  dangerStripOrange: {
+    backgroundColor: '#B4640F',
+  },
+  statusDotOrange: {
+    backgroundColor: '#B4640F',
+  },
+  statusTextOrange: {
+    color: COLORS.gold,
+  },
+  continueButton: {
+    backgroundColor: COLORS.madaGreen,
+    shadowColor: COLORS.madaGreen,
+    marginBottom: 8,
+  },
+  quitButton: {
+    backgroundColor: COLORS.surfaceAlt,
+    shadowColor: '#000',
+    marginTop: 0,
+    marginBottom: 24,
+  },
 });

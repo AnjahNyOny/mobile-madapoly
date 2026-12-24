@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Image, StyleSheet, Text, Modal, Pressable } from 'react-native';
+import { StyleSheet, View, Text, Modal, TouchableOpacity, Pressable } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -9,8 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useGameStore } from '../../store/useGameStore';
 import { GameCard } from '../../constants/cards';
-import { TILE_ART } from '../../constants/tileArt';
-import { COLORS, FONTS, LIFT, RADIUS } from '../../styles/theme';
+import { BORDER_RADIUS, COLORS } from '../../styles/theme';
 
 const FLIP_DURATION = 400;
 // Le jeu enchaîne après ~2,5 s (readCard, PRE_MOVE_CARD) : la carte ne doit pas masquer la suite
@@ -95,22 +94,48 @@ export const CardModal = () => {
   if (!visible || !card) return null;
 
   const isChance = card.type === 'chance';
-  const art = TILE_ART[isChance ? '7' : '2'];
+  const themeColor = isChance ? '#D9701E' : '#1F7A6B';
 
   return (
     <Modal visible={visible} transparent animationType="none">
       <Animated.View style={[styles.overlay, overlayStyle]}>
         <Pressable style={styles.pressableOverlay} onPress={closeCard}>
           <Animated.View style={[styles.cardWrapper, cardWrapperStyle]}>
-            {/* Dos */}
-            <Animated.View style={[styles.cardFace, backStyle]}>
-              <Image source={art} style={styles.backArt} resizeMode="cover" />
+            {/* Back of card */}
+            <Animated.View
+              style={[
+                styles.cardFace,
+                { backgroundColor: themeColor },
+                backStyle,
+              ]}
+            >
+              <View style={styles.cardBackContent}>
+                <Text style={styles.cardBackMark}>?</Text>
+                <Text style={styles.cardBackLabel}>
+                  {isChance ? 'CHANCE' : 'CAISSE'}
+                </Text>
+              </View>
             </Animated.View>
-            {/* Face */}
-            <Animated.View style={[styles.cardFace, frontStyle]}>
-              <Image source={art} style={styles.frontArt} resizeMode="cover" />
-              <Text style={styles.title}>{isChance ? 'Ankamantatra' : 'Magie-Magie'}</Text>
-              <Text style={styles.text}>{card.text}</Text>
+
+            {/* Front of card */}
+            <Animated.View
+              style={[
+                styles.cardFace,
+                styles.cardFront,
+                frontStyle,
+              ]}
+            >
+              <View style={[styles.cardHeader, { backgroundColor: themeColor }]}>
+                <Text style={styles.cardHeaderText}>
+                  {isChance ? 'ANKAMANTATRA' : 'MAGIE-MAGIE'}
+                </Text>
+              </View>
+              <View style={styles.cardBody}>
+                <Text style={styles.cardText} numberOfLines={0}>{card.text}</Text>
+              </View>
+              <TouchableOpacity style={styles.closeButton} onPress={closeCard} activeOpacity={0.7}>
+                <Text style={styles.closeButtonText}>OK</Text>
+              </TouchableOpacity>
             </Animated.View>
           </Animated.View>
         </Pressable>
@@ -120,12 +145,97 @@ export const CardModal = () => {
 };
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: COLORS.dim },
-  pressableOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  cardWrapper: { width: '100%', maxWidth: 340, height: 300 },
-  cardFace: { ...StyleSheet.absoluteFillObject, padding: 10, borderRadius: RADIUS + 3, backgroundColor: COLORS.paper, backfaceVisibility: 'hidden', ...LIFT },
-  backArt: { width: '100%', height: '100%' },
-  frontArt: { width: '100%', height: 150 },
-  title: { color: COLORS.ink, fontSize: 28, fontFamily: FONTS.bold, textAlign: 'center', marginTop: 10 },
-  text: { flex: 1, color: COLORS.ink, fontSize: 20, lineHeight: 25, fontFamily: FONTS.regular, textAlign: 'center', paddingHorizontal: 10, marginTop: 6 },
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  pressableOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  cardWrapper: {
+    width: '100%',
+    maxWidth: 340,
+    minHeight: 240,
+    maxHeight: 400,
+    position: 'relative',
+  },
+  cardFace: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: BORDER_RADIUS.lg,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.35,
+    shadowRadius: 24,
+    elevation: 24,
+    backfaceVisibility: 'hidden',
+  },
+  cardFront: {
+    backgroundColor: COLORS.paper,
+  },
+  cardBackContent: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 6,
+    borderColor: 'rgba(255,240,215,0.62)',
+    borderRadius: BORDER_RADIUS.lg,
+    margin: 8,
+  },
+  cardBackMark: {
+    fontFamily: 'LilitaOne_400Regular',
+    fontSize: 72,
+    color: 'rgba(255,255,255,0.9)',
+  },
+  cardBackLabel: {
+    fontFamily: 'LilitaOne_400Regular',
+    fontSize: 20,
+    color: 'rgba(255,255,255,0.9)',
+    marginTop: 8,
+    letterSpacing: 2,
+  },
+  cardHeader: {
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  cardHeaderText: {
+    fontFamily: 'LilitaOne_400Regular',
+    fontSize: 22,
+    color: COLORS.white,
+    textAlign: 'center',
+  },
+  cardBody: {
+    flex: 1,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cardText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 15,
+    color: COLORS.ink,
+    textAlign: 'center',
+    lineHeight: 22,
+    flexShrink: 1,
+  },
+  closeButton: {
+    backgroundColor: '#F1E3C4',
+    borderTopWidth: 1,
+    borderColor: '#E2CFA6',
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  closeButtonText: {
+    fontFamily: 'LilitaOne_400Regular',
+    fontSize: 17,
+    color: COLORS.ink,
+  },
 });

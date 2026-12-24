@@ -17,7 +17,6 @@ import { speedFactor } from '../../utils/gameSpeed';
 import { useGameStore } from '../../store/useGameStore';
 import { getTileCenter } from '../../utils/mathHelpers';
 import { cameraFocus } from '../../utils/camera';
-import { COLORS } from '../../styles/theme';
 import { playSound } from '../../utils/soundEffects';
 
 // Helpers appelés depuis les callbacks Reanimated (doivent être stables)
@@ -26,7 +25,7 @@ const playLastReboundSound = () => playSound('last-rebound');
 const playDepartSound = () => playSound('depart');
 
 // ─── CONFIGURATION ───
-const TOKEN_SIZE = 36;
+const TOKEN_SIZE = 32;
 const HOP = 13;                // hauteur du saut entre deux cases
 // Durées à vitesse normale, multipliées par speedFactor()
 const PRE_MOVE = 950;          // laisse les dés s'arrêter (DICE_ROLL_MS) et le total se lire
@@ -47,14 +46,6 @@ interface PlayerTokenProps {
   isCurrentPlayer: boolean;
   playerCount: number;
 }
-
-/** Le pion se pose sur l'illustration de la case, pour laisser lire le nom et le prix. */
-const tokenCenter = (position: number) => {
-  const { x, y } = getTileCenter(position);
-  const isTop = position > 20 && position < 30;
-  const isUpright = isTop || position <= 10 || position % 10 === 0;
-  return { x, y: y - (isTop ? 22 : isUpright ? 10 : 12) };
-};
 
 // Build the step-by-step path from oldPos to newPos (wrapping around 40 tiles)
 function buildPath(from: number, to: number): number[] {
@@ -91,7 +82,7 @@ const PlayerToken = React.memo(({
   const offsetY = Math.floor(playerIndex / cols) * 18 - spread;
 
   // Initial position
-  const initialCenter = tokenCenter(position);
+  const initialCenter = getTileCenter(position);
   const animX = useSharedValue(initialCenter.x + offsetX);
   const animY = useSharedValue(initialCenter.y + offsetY);
   const animScale = useSharedValue(1);
@@ -126,7 +117,7 @@ const PlayerToken = React.memo(({
     const prevPos = lastPosition.current;
     lastPosition.current = position;
 
-    const newCenter = tokenCenter(position);
+    const newCenter = getTileCenter(position);
     const targetX = newCenter.x + offsetX;
     const targetY = newCenter.y + offsetY;
 
@@ -179,7 +170,7 @@ const PlayerToken = React.memo(({
     // ── CASE PAR CASE avec rebond ──
     // Chain withSpring per step, call endAnimation on last step
     const stepTargets = path.map(idx => {
-      const c = tokenCenter(idx);
+      const c = getTileCenter(idx);
       return { x: c.x + offsetX, y: c.y + offsetY };
     });
 
@@ -249,14 +240,14 @@ const PlayerToken = React.memo(({
   return (
     <Animated.View style={[styles.token, isCurrentPlayer && styles.tokenActive, animatedStyle]}>
       {/* Outer glow for active player */}
-      {isCurrentPlayer && <View style={styles.activeGlow} />}
+      {isCurrentPlayer && <View style={[styles.activeGlow, { borderColor: color }]} />}
       
       {/* Token body */}
-      <View style={[styles.tokenBody, { borderColor: color }]}>
+      <View style={[styles.tokenBody, { backgroundColor: color }]}>
         {tokenImg ? (
           <Image source={tokenImg} style={styles.tokenImg} />
         ) : (
-          <Icon name={isBot ? 'robot' : 'account'} size={20} color={COLORS.ink} />
+          <Icon name={isBot ? 'robot' : 'account'} size={18} />
         )}
       </View>
 
@@ -313,8 +304,8 @@ const styles = StyleSheet.create({
     width: TOKEN_SIZE + 8,
     height: TOKEN_SIZE + 8,
     borderRadius: (TOKEN_SIZE + 8) / 2,
-    borderWidth: 3,
-    borderColor: COLORS.yellow,
+    borderWidth: 2,
+    opacity: 0.7,
   },
   tokenBody: {
     width: TOKEN_SIZE,
@@ -328,12 +319,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 4,
     elevation: 8,
-    borderWidth: 3,
-    backgroundColor: COLORS.paper,
+    borderWidth: 2,
+    borderColor: '#FFF8EA',
   },
   tokenImg: {
-    width: TOKEN_SIZE - 11,
-    height: TOKEN_SIZE - 11,
+    width: TOKEN_SIZE - 6,
+    height: TOKEN_SIZE - 6,
     resizeMode: 'contain',
   },
 });

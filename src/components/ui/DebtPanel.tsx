@@ -1,8 +1,8 @@
+import { Icon } from './Icon';
 import React from 'react';
-import { StyleSheet, View, Text } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import { useGameStore } from '../../store/useGameStore';
-import { COLORS, FONTS, LIFT, RADIUS } from '../../styles/theme';
-import { Button } from './kit';
+import { COLORS, BORDER_RADIUS } from '../../styles/theme';
 import { liquidationValue } from '../../engine/rules';
 import { formatCurrency } from '../../utils/mathHelpers';
 
@@ -17,22 +17,44 @@ export const DebtPanel = () => {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Il vous manque {formatCurrency(-player.balance)}</Text>
+      <Text style={styles.title}><Icon name="lifebuoy" size={17} color={COLORS.danger} /> Il vous manque {formatCurrency(-player.balance)}</Text>
       <Text style={styles.subtitle}>
-        Dette envers {creditor ?? 'la banque'}. Vos titres peuvent rapporter {formatCurrency(liquidationValue(player.id, board))}.
+        Dette envers {creditor ?? 'la banque'}. Vos biens peuvent rapporter {formatCurrency(liquidationValue(player.id, board))}.
       </Text>
       <View style={styles.row}>
-        <Button style={styles.fill} label="Vendre pour moi" onPress={settleDebt} />
-        <Button style={styles.fill} kind="primary" label="Choisir quoi vendre" onPress={() => openProperties(player.id)} />
+        <TouchableOpacity style={[styles.button, styles.primary]} onPress={() => openProperties(player.id)} activeOpacity={0.8}>
+          <Text style={styles.buttonText}>Choisir quoi vendre</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.button} onPress={settleDebt} activeOpacity={0.8}>
+          <Text style={styles.buttonText}>Vendre pour moi</Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { width: 380, maxWidth: '96%', padding: 14, borderRadius: RADIUS, borderTopWidth: 6, borderTopColor: COLORS.red, backgroundColor: COLORS.paper, ...LIFT },
-  title: { color: COLORS.ink, fontSize: 24, fontFamily: FONTS.bold },
-  subtitle: { color: COLORS.ink, fontSize: 17, lineHeight: 22, fontFamily: FONTS.regular, marginTop: 2 },
-  row: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  fill: { flex: 1 },
+  container: {
+    width: 340,
+    maxWidth: '94%',
+    padding: 16,
+    borderRadius: BORDER_RADIUS.lg,
+    backgroundColor: '#341A14',
+    borderWidth: 1,
+    borderColor: COLORS.danger,
+  },
+  title: { color: COLORS.white, fontSize: 17, fontFamily: 'LilitaOne_400Regular' },
+  subtitle: { color: '#DDBFA1', fontSize: 13, lineHeight: 18, fontFamily: 'Inter_400Regular', marginTop: 6 },
+  row: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  button: {
+    flex: 1,
+    minHeight: 46,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primary: { backgroundColor: COLORS.primary },
+  buttonText: { color: COLORS.white, fontSize: 13, fontFamily: 'Inter_700Bold', textAlign: 'center' },
 });

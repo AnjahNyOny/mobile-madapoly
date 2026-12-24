@@ -13,6 +13,10 @@ const PAGES = [
     text: "Sur un lieu libre, vous pouvez l'acheter. Les autres joueurs vous paient ensuite un loyer quand ils s'y arrêtent.",
   },
   {
+    icon: 'gavel', title: 'Enchérissez',
+    text: 'Un lieu refusé est vendu aux enchères entre tous les joueurs. La case Misy sera aty met aussi en vente un lieu libre au hasard.',
+  },
+  {
     icon: 'crane', title: 'Complétez une couleur',
     text: 'Avec tous les lieux d\'une même couleur, le bouton « Construire » apparaît. Les maisons multiplient les loyers : c\'est ainsi que l\'on gagne.',
   },

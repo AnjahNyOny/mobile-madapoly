@@ -92,6 +92,7 @@ export const startAutoSave = () => {
     }
     const changed = s.players !== prev.players || s.board !== prev.board || s.turnPhase !== prev.turnPhase
       || s.currentPlayerIndex !== prev.currentPlayerIndex || s.activeTradeOffer !== prev.activeTradeOffer
+      || s.auction !== prev.auction
       || s.soloPausedAt !== prev.soloPausedAt;
     if (!changed || timer) return;
     timer = setTimeout(() => {

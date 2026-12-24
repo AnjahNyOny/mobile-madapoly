@@ -136,6 +136,83 @@ describe('échanges', () => {
   });
 });
 
+describe('enchères', () => {
+  const land = (position = 39) => {
+    patch(0, { position });
+    S.setState({ turnPhase: 'WAITING_FOR_DECISION' });
+    g().skipPurchase();
+  };
+  it('un terrain refusé part au plus offrant, qui paie son offre', () => {
+    land();
+    expect(g().auction).toMatchObject({ spaceId: '39', bid: 0, turnId: 'b' });
+    g().placeBid('b', 50);
+    g().placeBid('c', 100);
+    g().passAuction('a');
+    g().placeBid('b', 110);
+    g().passAuction('c');
+    expect(g().auction).toBeNull();
+    expect(g().board['39'].ownerId).toBe('b');
+    expect(g().players.map(p => p.balance)).toEqual([1500, 1390, 1500]);
+    expect(g().turnPhase).toBe('END_OF_TURN');
+  });
+  it('refuse une offre hors tour, trop basse ou au-dessus du solde', () => {
+    land();
+    g().placeBid('c', 50);
+    g().placeBid('b', 5);
+    g().placeBid('b', 1501);
+    g().placeBid('b', 20.5);
+    expect(g().auction).toMatchObject({ bid: 0, turnId: 'b' });
+  });
+  it('écarte les joueurs trop pauvres et le terrain reste libre si personne n’enchérit', () => {
+    patch(1, { balance: 5 });
+    land();
+    expect(g().auction!.turnId).toBe('c');
+    g().passAuction('c');
+    g().passAuction('a');
+    expect(g().board['39']).toBeUndefined();
+    expect(g().turnPhase).toBe('END_OF_TURN');
+  });
+  it('le silence vaut retrait sans compter comme inactivité', () => {
+    land();
+    g().passAuction('b');
+    vi.advanceTimersByTime(15000);
+    expect(g().auction!.turnId).toBe('a');
+    expect(g().players[2].consecutiveTimeouts).toBe(0);
+  });
+  it('le départ du meilleur enchérisseur relance la vente à zéro', () => {
+    g().initGame('abcd'.split('').map(id => ({ id, name: id, isBot: false, avatar: '' })));
+    land();
+    g().placeBid('b', 300);
+    g().handleBankruptcy('b', null);
+    expect(g().auction).toMatchObject({ bid: 0, bidderId: null, turnId: 'c' });
+    expect(g().auction!.activeIds).not.toContain('b');
+  });
+  it('« Misy sera aty » met un terrain libre en vente', () => {
+    patch(0, { position: 20 });
+    S.setState({ turnPhase: 'RESOLVING_SPACE', board: own(['1', '3'], 'b') });
+    g().resolveSpace();
+    expect(g().turnPhase).toBe('AUCTION');
+    expect(['1', '3']).not.toContain(g().auction!.spaceId);
+  });
+  it('bloque les dépenses et les échanges pendant la vente', () => {
+    S.setState({ board: own(['1', '3'], 'a') });
+    land();
+    g().buildHouse('1');
+    g().proposeTrade({ fromPlayerId: 'a', toPlayerId: 'c', offerMoney: 100, offerProperties: [], requestMoney: 0, requestProperties: [] });
+    expect(g().board['1'].houseCount).toBe(0);
+    expect(g().activeTradeOffer).toBeNull();
+  });
+  it('en ligne, chacun ne peut enchérir que pour lui-même', () => {
+    S.setState({ networkRole: 'host', connectedClients: [{ socketId: 's-c', playerId: 'c' }] });
+    land();
+    handleHostRequest({ type: 'REQUEST_BID', payload: { amount: 60 } }, 's-c');
+    expect(g().auction!.bid).toBe(0);
+    g().passAuction('b');
+    handleHostRequest({ type: 'REQUEST_BID', payload: { amount: 60 } }, 's-c');
+    expect(g().auction).toMatchObject({ bid: 60, bidderId: 'c' });
+  });
+});
+
 describe('réseau', () => {
   beforeEach(() => S.setState({ networkRole: 'host', connectedClients: [{ socketId: 's-c', playerId: 'c' }] }));
   it('ignore un client qui joue pendant le tour d’un autre', () => {
@@ -167,6 +244,7 @@ describe('parties complètes', () => {
     setup('h' + 'b'.repeat(bots));
     let built = 0;
     let trades = 0;
+    let auctions = 0;
     let steps = 0;
     while (g().turnPhase !== 'GAME_OVER' && g().turnCount < maxTurns && steps++ < 60000) {
       const s = g();
@@ -182,6 +260,7 @@ describe('parties complètes', () => {
       }
       const after = g();
       if (Object.values(after.board).reduce((n, r) => n + r.houseCount, 0) > houses) built++;
+      if (after.auction && !s.auction) auctions++;
       if (after.lastEvent?.icon === 'handshake' && after.lastEvent !== s.lastEvent) trades++;
       after.players.forEach((p, i) => {
         if (p.balance < 0 && !(after.turnPhase === 'IN_DEBT' && i === after.currentPlayerIndex)) {
@@ -190,14 +269,14 @@ describe('parties complètes', () => {
       });
     }
     const s = g();
-    return { over: s.turnPhase === 'GAME_OVER', turns: s.turnCount, built, trades, worth: s.players.map(p => computeNetWorth(p, s.board)) };
+    return { over: s.turnPhase === 'GAME_OVER', turns: s.turnCount, built, trades, auctions, worth: s.players.map(p => computeNetWorth(p, s.board)) };
   };
   it('150 parties se jouent sans blocage ni solde incohérent', () => {
     const results = Array.from({ length: 150 }, (_, i) => play(1 + (i % 7), 1500));
     const finished = results.filter(r => r.over);
     const turns = finished.map(r => r.turns).sort((a, b) => a - b);
     console.log(`terminées ${finished.length}/150, médiane ${turns[turns.length >> 1]} tours, ` +
-      `avec construction ${results.filter(r => r.built).length}, échanges/partie ${results.reduce((n, r) => n + r.trades, 0) / 150}`);
+      `avec construction ${results.filter(r => r.built).length}, échanges/partie ${results.reduce((n, r) => n + r.trades, 0) / 150}, enchères/partie ${results.reduce((n, r) => n + r.auctions, 0) / 150}`);
     expect(finished.length).toBeGreaterThan(90);
     expect(results.filter(r => r.built).length).toBeGreaterThan(90);
   }, 60000);

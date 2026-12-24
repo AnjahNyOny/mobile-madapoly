@@ -5,6 +5,7 @@ export type TurnPhase =
   | 'ANIMATING_MOVEMENT'   // Pion en mouvement (UI prend le relais)
   | 'RESOLVING_SPACE'      // Calcul de la case d'arrivée
   | 'WAITING_FOR_DECISION' // Attente du choix d'achat (Modale UI)
+  | 'AUCTION'              // Enchères ouvertes à tous les joueurs
   | 'IN_DEBT'              // Solde négatif : le joueur doit vendre ou hypothéquer
   | 'END_OF_TURN'          // Transition vers le joueur suivant
   | 'GAME_OVER';           // Fin de partie — un seul joueur reste
@@ -48,6 +49,16 @@ export interface GameState {
   debtCreditorId: string | null; // Créancier de la dette en cours (null = banque)
   rollCount: number;             // Incrémenté à chaque lancer, déclenche l'animation des dés
   winnerId: string | null;
+  auction: Auction | null;
+}
+
+/** Vente aux enchères, à tour de rôle : on surenchérit ou on se retire. */
+export interface Auction {
+  spaceId: string;
+  bid: number;              // Meilleure offre (0 = aucune)
+  bidderId: string | null;  // Auteur de la meilleure offre
+  turnId: string;           // Joueur qui doit répondre
+  activeIds: string[];      // Joueurs encore en lice, dans l'ordre de parole
 }
 
 export interface GameLogEntry {

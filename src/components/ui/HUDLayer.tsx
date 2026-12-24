@@ -12,6 +12,7 @@ import { EventToast } from './EventToast';
 import { DisconnectModal } from './DisconnectModal';
 import { JailPanel } from './JailPanel';
 import { DebtPanel } from './DebtPanel';
+import { AuctionPanel } from './AuctionPanel';
 import { Confetti } from './Confetti';
 import { SettingsButton } from './ForfeitButton';
 import { GameLogPanel } from './GameLogPanel';
@@ -115,7 +116,9 @@ export const HUDLayer = ({ isOverview, onToggleOverview }: { isOverview: boolean
     playersScrollRef.current?.scrollTo({ x: Math.max(0, currentPlayerIndex * (SCROLL_CARD_WIDTH + 6) - 100), animated: true });
   }, [currentPlayerIndex]);
 
+  const isAuction = turnPhase === 'AUCTION';
   const status = !currentPlayer || isGameOver ? null
+    : isAuction ? { icon: 'gavel', text: 'Vente aux enchères' }
     : isLocalPlayerTurn ? { icon: 'account', text: 'À vous de jouer' }
     : turnPhase === 'IN_DEBT' ? { icon: 'cash-minus', text: `${currentPlayer.name} cherche de l'argent` }
     : turnPhase === 'IN_JAIL_DECISION' ? { icon: 'handcuffs', text: `${currentPlayer.name} est en prison` }
@@ -130,7 +133,7 @@ export const HUDLayer = ({ isOverview, onToggleOverview }: { isOverview: boolean
         index={index}
         isActive={index === currentPlayerIndex}
         large={isWide}
-        timeLeft={index === currentPlayerIndex && turnTimeRemaining !== null && !player.isBot
+        timeLeft={!isAuction && index === currentPlayerIndex && turnTimeRemaining !== null && !player.isBot
           ? Math.min(1, turnTimeRemaining / TURN_TIMEOUT_MS) : null}
       />
     );
@@ -254,7 +257,8 @@ export const HUDLayer = ({ isOverview, onToggleOverview }: { isOverview: boolean
         <View style={styles.spacer} pointerEvents="none" />
         {turnPhase === 'IN_JAIL_DECISION' && isLocalPlayerTurn && <JailPanel />}
         {turnPhase === 'IN_DEBT' && isLocalPlayerTurn && <DebtPanel />}
-        {!isWide && !isGameOver && <View pointerEvents="none"><DiceDisplay size={66} /></View>}
+        {isAuction && <AuctionPanel />}
+        {!isWide && !isGameOver && !isAuction && <View pointerEvents="none"><DiceDisplay size={66} /></View>}
       </View>
 
       {isGameOver && winner && (

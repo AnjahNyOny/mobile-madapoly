@@ -17,6 +17,7 @@ export const useBotLogic = () => {
   const players = useGameStore((s) => s.players);
   const board = useGameStore((s) => s.board);
   const activeTradeOffer = useGameStore((s) => s.activeTradeOffer);
+  const auction = useGameStore((s) => s.auction);
   const networkRole = useGameStore((s) => s.networkRole);
   const isPaused = useGameStore((s) => s.soloPausedAt !== null);
 
@@ -28,5 +29,5 @@ export const useBotLogic = () => {
     if (!action) return;
     const timer = setTimeout(action.run, action.delay * speedFactor());
     return () => clearTimeout(timer);
-  }, [turnPhase, currentPlayerIndex, players, board, activeTradeOffer, networkRole, isPaused]);
+  }, [turnPhase, currentPlayerIndex, players, board, activeTradeOffer, auction, networkRole, isPaused]);
 };

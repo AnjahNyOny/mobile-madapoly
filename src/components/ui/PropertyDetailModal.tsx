@@ -9,7 +9,7 @@ import { COLORS, BORDER_RADIUS } from '../../styles/theme';
 const SPACE_HELP: Partial<Record<BoardSpace['type'], string>> = {
   start: 'Recevez 200 AR à chaque passage.',
   jail: 'Simple visite : rien à payer. En prison, sortez avec 50 AR, une carte ou un double.',
-  'free-parking': 'Pause : il ne se passe rien ici.',
+  'free-parking': 'Salle des ventes : un lieu libre, tiré au hasard, est mis aux enchères.',
   'go-to-jail': 'Direction Tsiafahy, sans passer par la case Départ.',
   'community-chest': 'Tirez une carte Magie-Magie.',
   chance: 'Tirez une carte Ankamantatra.',

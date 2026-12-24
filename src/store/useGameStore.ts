@@ -1,9 +1,9 @@
 import { create } from 'zustand';
-import { GameState, Player, TurnPhase, TradeOffer, GameLogEntry } from '../types';
+import { Auction, GameState, Player, TurnPhase, TradeOffer, GameLogEntry } from '../types';
 import { STATIC_BOARD } from '../constants';
 import { calculateRent, hasMonopoly } from '../utils/rentCalculator';
 import {
-  applyTradeToBoard, autoLiquidate, canBuild, canMortgage, canSellHouse, computeNetWorth, getSpace,
+  MIN_RAISE, applyTradeToBoard, autoLiquidate, freeSpaceIds, nextAuctionTurn, canBuild, canMortgage, canSellHouse, computeNetWorth, getSpace,
   houseSellPrice, liquidationValue, mortgageValue, unmortgageCost, validateTrade, bankStock,
 } from '../engine/rules';
 import { formatCurrency, shuffleArray } from '../utils/mathHelpers';
@@ -46,6 +46,8 @@ interface GameActions {
   resolveSpace: () => void;
   buyProperty: () => void;
   skipPurchase: (isManual?: boolean) => void;
+  placeBid: (playerId: string, amount: number) => void;
+  passAuction: (playerId: string) => void;
   buildHouse: (propertyId: string) => void;
   sellHouse: (propertyId: string) => void;
   mortgageProperty: (propertyId: string) => void;
@@ -139,8 +141,8 @@ interface GameStoreState extends GameState {
 
 /** État partagé envoyé aux autres joueurs. Les pioches restent chez l'hôte. */
 export const getNetworkSnapshot = (state: GameStoreState) => {
-  const { players, board, currentPlayerIndex, turnPhase, consecutiveDoubles, lastDiceRoll, rollCount, actionDeadline, lastEvent, gameLog, turnCount, activeTradeOffer, winCondition, chronoEndTime, turnTimeRemaining, debtCreditorId, winnerId } = state;
-  return { players, board, currentPlayerIndex, turnPhase, consecutiveDoubles, lastDiceRoll, rollCount, actionDeadline, lastEvent, gameLog: gameLog.slice(0, 40), turnCount, activeTradeOffer, winCondition, chronoEndTime, turnTimeRemaining, debtCreditorId, winnerId };
+  const { players, board, currentPlayerIndex, turnPhase, consecutiveDoubles, lastDiceRoll, rollCount, actionDeadline, lastEvent, gameLog, turnCount, activeTradeOffer, winCondition, chronoEndTime, turnTimeRemaining, debtCreditorId, winnerId, auction } = state;
+  return { players, board, currentPlayerIndex, turnPhase, consecutiveDoubles, lastDiceRoll, rollCount, actionDeadline, lastEvent, gameLog: gameLog.slice(0, 40), turnCount, activeTradeOffer, winCondition, chronoEndTime, turnTimeRemaining, debtCreditorId, winnerId, auction };
 };
 
 // Helper to broadcast state if host
@@ -237,9 +239,80 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       winnerId: winner?.id ?? null,
       actionDeadline: null,
       activeTradeOffer: null,
+      auction: null,
       debtCreditorId: null,
       lastEvent: { type: 'victory', message, icon },
     });
+    broadcastIfHost(get);
+  };
+
+  /** Joueur dont on attend une action : l'enchérisseur pendant une vente, sinon le joueur du tour. */
+  const actingPlayer = () => {
+    const { auction, players, currentPlayerIndex } = get();
+    return auction ? players.find(p => p.id === auction.turnId) : players[currentPlayerIndex];
+  };
+
+  /** Met un terrain libre aux enchères. Le joueur du tour parle en dernier. */
+  const startAuction = (spaceId: string) => {
+    const { players, currentPlayerIndex } = get();
+    const starter = players[currentPlayerIndex];
+    addLog('gavel', `${getSpace(spaceId)!.name} est mis aux enchères`, 'info');
+    get().clearTurnTimeout();
+    set({ turnPhase: 'AUCTION', actionDeadline: null, activeTradeOffer: null });
+    continueAuction({
+      spaceId, bid: 0, bidderId: null, turnId: starter.id,
+      activeIds: players.filter(p => !p.isBankrupt).map(p => p.id),
+    });
+  };
+
+  /** Donne la parole au joueur suivant, ou conclut la vente. */
+  const continueAuction = (auction: Auction) => {
+    const next = nextAuctionTurn(auction, get().players);
+    if (next) {
+      set({ auction: { ...auction, ...next } });
+      get().startTurnTimeout();
+      broadcastIfHost(get);
+      return;
+    }
+
+    const { players, board } = get();
+    const space = getSpace(auction.spaceId)!;
+    const winner = players.find(p => p.id === auction.bidderId);
+    get().clearTurnTimeout();
+    if (!winner) {
+      set({
+        auction: null,
+        turnPhase: 'END_OF_TURN',
+        lastEvent: { type: 'info', message: `Personne n'achète ${space.name}`, icon: 'gavel' },
+      });
+    } else {
+      const newBoard = { ...board, [space.id]: { id: space.id, ownerId: winner.id, houseCount: 0 } };
+      const completesGroup = !!space.color && hasMonopoly(winner.id, space.color, newBoard);
+      set({
+        auction: null,
+        turnPhase: 'END_OF_TURN',
+        board: newBoard,
+        players: players.map(p => (p.id === winner.id ? { ...p, balance: p.balance - auction.bid } : p)),
+        lastEvent: completesGroup
+          ? { type: 'monopoly', message: `MONOPOLE ! ${winner.name} remporte ${space.name} pour ${auction.bid} AR`, icon: 'star' }
+          : { type: 'purchase', message: `${winner.name} remporte ${space.name} pour ${auction.bid} AR`, icon: 'gavel' },
+      });
+    }
+    broadcastIfHost(get);
+  };
+
+  /** Retire un joueur de la vente en cours (refus, abandon ou faillite). */
+  const leaveAuction = (auction: Auction, playerId: string) => {
+    // L'ordre commence à la parole en cours : elle passe au suivant si c'est lui qui part
+    const from = auction.activeIds.indexOf(auction.turnId);
+    const activeIds = [...auction.activeIds.slice(from), ...auction.activeIds.slice(0, from)].filter(id => id !== playerId);
+    // Départ du meilleur enchérisseur : la vente repart de zéro
+    const rest = { ...auction, activeIds, ...(auction.bidderId === playerId && { bid: 0, bidderId: null }) };
+    if (auction.turnId === playerId || auction.bidderId === playerId) {
+      continueAuction({ ...rest, turnId: '' });
+      return;
+    }
+    set({ auction: rest });
     broadcastIfHost(get);
   };
 
@@ -267,6 +340,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     debtCreditorId: null,
     rollCount: 0,
     winnerId: null,
+    auction: null,
     lastEvent: null,
     networkRole: 'local',
     networkStatus: 'connected',
@@ -362,6 +436,8 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       if (players[currentPlayerIndex]?.id === hostPlayer.id) {
         get().endTurn();
       }
+      // La vente continue sans l'hôte : relance le délai si c'est à nous de répondre
+      if (get().auction) get().restartPhaseTimer();
     }
   },
 
@@ -421,6 +497,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       debtCreditorId: null,
       rollCount: 0,
       winnerId: null,
+      auction: null,
       winCondition: { type: 'last_standing' },
       chronoEndTime: null,
       // Reset UI state
@@ -462,6 +539,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       activeTradeOffer: null,
       debtCreditorId: null,
       winnerId: null,
+      auction: null,
       chronoEndTime: null,
       intentionalQuit: false, // Reset - this is not an intentional quit
     });
@@ -484,6 +562,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       activeTradeOffer: null,
       debtCreditorId: null,
       winnerId: null,
+      auction: null,
       turnTimeRemaining: null,
       intentionalQuit: false,
     });
@@ -538,6 +617,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       activeTradeOffer: null,
       debtCreditorId: null,
       winnerId: null,
+      auction: null,
       gameLog: [{ icon: 'flag-checkered', message: 'La partie commence !', type: 'info', turn: 1, timestamp: Date.now() }],
       turnCount: 1,
       chanceDeck: initialChance,
@@ -673,12 +753,8 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
                 }, 600);
                 return; // broadcastIfHost called inside setTimeout
             } else {
-                set({ 
-                  turnPhase: 'END_OF_TURN',
-                  lastEvent: { type: 'info', message: `${player.name} n'a pas assez d'Ariary pour ${space.name}`, icon: 'cash-minus' },
-                });
+                startAuction(space.id);
             }
-            broadcastIfHost(get);
         } else if (propertyRecord.ownerId !== player.id) {
             // ── CALCUL AVANCÉ DU LOYER ──
             const owner = players.find(p => p.id === propertyRecord.ownerId);
@@ -881,6 +957,17 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
         else broadcastIfHost(get);
         break;
       }
+      case 'free-parking': {
+        // « Misy sera aty » : la salle des ventes propose un terrain libre au hasard
+        const free = freeSpaceIds(board);
+        if (free.length > 0) {
+          startAuction(free[Math.floor(Math.random() * free.length)]);
+          break;
+        }
+        set({ turnPhase: 'END_OF_TURN' });
+        broadcastIfHost(get);
+        break;
+      }
       default:
         set({ turnPhase: 'END_OF_TURN' });
         broadcastIfHost(get);
@@ -948,15 +1035,34 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
 
     const player = newPlayers[currentPlayerIndex];
     const space = STATIC_BOARD[player.position];
-    set({ 
-      turnPhase: 'END_OF_TURN', 
-      actionDeadline: null,
-      players: newPlayers,
-      lastEvent: { type: 'info', message: `${player.name} passe sur ${space?.name || 'la case'}`, icon: 'skip-next' },
-    });
-    // Clear timeout when player acts
-    get().clearTurnTimeout();
-    broadcastIfHost(get);
+    set({ players: newPlayers });
+    startAuction(space.id);
+  },
+
+  placeBid: (playerId, amount) => {
+    const { auction, players, networkRole } = get();
+    if (!auction || auction.turnId !== playerId) return;
+    if (networkRole === 'client') {
+      NetworkManager.sendMessage({ type: 'REQUEST_BID', payload: { amount } });
+      return;
+    }
+    const player = players.find(p => p.id === playerId)!;
+    if (!Number.isInteger(amount) || amount < auction.bid + MIN_RAISE || amount > player.balance) return;
+    if (player.consecutiveTimeouts > 0) {
+      set({ players: players.map(p => (p.id === playerId ? { ...p, consecutiveTimeouts: 0 } : p)) });
+    }
+    addLog('gavel', `${player.name} propose ${amount} AR`, 'info', { playerName: player.name });
+    continueAuction({ ...auction, bid: amount, bidderId: playerId });
+  },
+
+  passAuction: (playerId) => {
+    const { auction, networkRole } = get();
+    if (!auction || auction.turnId !== playerId) return;
+    if (networkRole === 'client') {
+      NetworkManager.sendMessage({ type: 'REQUEST_AUCTION_PASS' });
+      return;
+    }
+    leaveAuction(auction, playerId);
   },
 
   buildHouse: (propertyId: string) => {
@@ -971,7 +1077,8 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     const space = STATIC_BOARD.find(s => s.id === propertyId);
     const record = board[propertyId];
 
-    if (!space?.buildCost || !canBuild(player, propertyId, board)) return;
+    // Pendant une vente, l'argent engagé doit rester disponible
+    if (get().auction || !space?.buildCost || !canBuild(player, propertyId, board)) return;
     const isBuildingHotel = record.houseCount === 4;
 
     // Execute build
@@ -1078,6 +1185,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     const space = STATIC_BOARD.find(s => s.id === propertyId);
     const record = board[propertyId];
 
+    if (get().auction) return;
     if (!space || !space.price || !record || record.ownerId !== player.id || !record.isMortgaged) return;
 
     const cost = unmortgageCost(space);
@@ -1107,7 +1215,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
   endTurn: () => {
     const { players, currentPlayerIndex, turnPhase, networkRole, consecutiveDoubles, winCondition, chronoEndTime, board } = get();
     if (players.length === 0) return;
-    if (turnPhase === 'GAME_OVER') return;
+    if (turnPhase === 'GAME_OVER' || turnPhase === 'AUCTION') return;
 
     if (networkRole === 'client') {
       NetworkManager.sendMessage({ type: 'REQUEST_END_TURN' });
@@ -1371,8 +1479,8 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       return;
     }
 
-    const error = get().activeTradeOffer
-      ? 'Un échange est déjà en cours'
+    const error = get().activeTradeOffer ? 'Un échange est déjà en cours'
+      : get().auction ? 'Une enchère est en cours'
       : validateTrade(offer, get().players, get().board);
     if (error) {
       set({ lastEvent: { type: 'error', message: `Échange impossible : ${error}`, icon: 'alert' } });
@@ -1533,7 +1641,12 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
       });
       
       // Si c'est le tour du joueur qui vient de faire faillite/d'abandonner, on passe le tour
-      if (players[currentPlayerIndex].id === bankruptPlayerId) {
+      const { auction } = get();
+      if (auction?.activeIds.includes(bankruptPlayerId)) {
+        leaveAuction(auction, bankruptPlayerId);
+      } else if (auction) {
+        broadcastIfHost(get);
+      } else if (players[currentPlayerIndex].id === bankruptPlayerId) {
         // Laisse le temps de lire l'annonce (useBotLogic enchaîne sur endTurn).
         get().clearTurnTimeout();
         set({ turnPhase: 'END_OF_TURN' });
@@ -1573,8 +1686,13 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
   },
 
   handleTimeout: () => {
-    const { turnPhase, networkRole, currentPlayerIndex, players } = get();
+    const { turnPhase, networkRole, currentPlayerIndex, players, auction } = get();
     if (networkRole === 'client') return; // Host handles timeouts
+    // Ne pas répondre à une enchère vaut retrait, sans compter comme inactivité
+    if (auction) {
+      get().passAuction(auction.turnId);
+      return;
+    }
     // Seules les phases qui attendent une action du joueur comptent comme inactivité
     if (!['WAITING_FOR_DICE', 'WAITING_FOR_DECISION', 'IN_JAIL_DECISION', 'IN_DEBT'].includes(turnPhase)) return;
     
@@ -1614,11 +1732,11 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
   },
 
   startTurnTimeout: (durationMs = TURN_TIMEOUT_MS) => {
-    const { networkRole, currentPlayerIndex, players } = get();
+    const { networkRole } = get();
     
     // Clients don't manage timeouts — host handles them
     if (networkRole === 'client') {
-      const currentPlayer = players[currentPlayerIndex];
+      const currentPlayer = actingPlayer();
       if (currentPlayer?.isBot) {
         set({ turnTimeRemaining: null });
       } else {
@@ -1642,7 +1760,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     }
     
     // Don't set timeout for bots
-    const currentPlayer = players[currentPlayerIndex];
+    const currentPlayer = actingPlayer();
     if (currentPlayer?.isBot) {
       set({ turnTimeRemaining: null });
       return;
@@ -1686,7 +1804,7 @@ export const useGameStore = create<GameStoreState & GameActions>((setOriginal, g
     const { turnPhase, players } = get();
     if (players.length === 0) return;
     if (turnPhase === 'IN_DEBT') get().startTurnTimeout(DEBT_TIMEOUT_MS);
-    else if (['WAITING_FOR_DICE', 'WAITING_FOR_DECISION', 'IN_JAIL_DECISION'].includes(turnPhase)) {
+    else if (['WAITING_FOR_DICE', 'WAITING_FOR_DECISION', 'IN_JAIL_DECISION', 'AUCTION'].includes(turnPhase)) {
       get().startTurnTimeout();
     }
   },
